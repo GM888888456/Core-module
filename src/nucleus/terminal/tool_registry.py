@@ -63,19 +63,27 @@ class ToolSpec:
     name: str
     description: str = ""
     parameters: Mapping[str, str] = field(default_factory=dict)  # 参数名 → 说明
+    #: JSON Schema 形态的参数表（function-calling 硬需求，agent 集成层 20261208）。
+    #: 缺省 None = 未提供（现有 parameters 映射保持不动，向后兼容；
+    #: agent.agent_toolset.synthesize_schema 负责 None 时的最小 schema 合成）。
+    parameters_schema: Optional[Mapping[str, Any]] = None
     handler: Optional[ToolHandler] = None
     timeout_s: float = 30.0
     tags: tuple = ()
     async_mode: bool = True   # handler 是 async 还是 sync
 
     def to_manifest(self) -> Dict[str, Any]:
-        return {
+        manifest = {
             "name": self.name,
             "description": self.description,
             "parameters": dict(self.parameters),
             "tags": list(self.tags),
             "timeout_s": self.timeout_s,
         }
+        if self.parameters_schema is not None:
+            # 仅在显式提供时落清单（保持旧清单形状不变，向后兼容）
+            manifest["parameters_schema"] = dict(self.parameters_schema)
+        return manifest
 
 
 class ToolRegistry:

@@ -38,7 +38,7 @@ import uuid
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Awaitable, Callable, Dict, List, Mapping, Optional, Tuple
 
 from .errors import NotFoundError, PluginError, ValidationError
 from .observability import StructuredLogger
@@ -150,6 +150,11 @@ class PluginManifest:
             try:
                 data = json.loads(manifest_json.read_text(encoding="utf-8"))
                 m = cls.from_dict(data, source_path=str(path), origin=data.get("origin", "local"))
+                # plugin_id 兜底修复（2026-12-08，agent018 L0 桥）：无显式 id 时
+                # from_dict 兜底取 source_path 父目录名（目录发现下会得 "plugins"
+                # 之类的公共父名致全量插件同 ID 冲突）——目录发现应取插件目录自身名。
+                if not (data.get("id") or data.get("plugin_id")):
+                    m.plugin_id = path.name
                 if not m.entry:
                     m.entry = _guess_entry(path)
                 return m
@@ -160,6 +165,10 @@ class PluginManifest:
             try:
                 data = _parse_simple_yaml(metadata_yaml.read_text(encoding="utf-8"))
                 m = cls.from_dict(data, source_path=str(path), origin="astrbot")
+                # 同上兜底修复：metadata.yaml 通常只有 name 无 id（生产 huanfang-core
+                # 即此形态）——plugin_id 取插件目录自身名。
+                if not (data.get("id") or data.get("plugin_id")):
+                    m.plugin_id = path.name
                 m.entry = m.entry or _guess_entry(path)
                 return m
             except OSError:
@@ -310,7 +319,7 @@ class AstrBotShim:
     """
 
     NAMESPACES = ("astrbot", "astrbot.api", "astrbot.api.event", "astrbot.api.logger",
-                  "astrbot.api.star", "astrbot.api.provider")
+                  "astrbot.api.star", "astrbot.api.provider", "astrbot.api.agents")
 
     @classmethod
     def install(cls) -> Dict[str, types.ModuleType]:
@@ -346,7 +355,11 @@ class AstrBotShim:
                             "message_received", "group_message_received", "friend_message_received",
                             "request", "notice", "meta_event", "llm_request", "llm_response",
                             "tool_use", "tool_result", "consume_message", "platform_not_found",
-                            "command_not_found", "keyword", "regex"]
+                            "command_not_found", "keyword", "regex",
+                            # on_* 钩子族（AstrBot EventType.OnLLMRequest 等同位；
+                            # 生产 huanfang-core 用 @filter.on_llm_request() 形态）
+                            "on_llm_request", "on_llm_response", "on_using_llm_tool",
+                            "on_llm_tool_respond", "on_agent_begin", "on_agent_done"]
         registry: List[Dict[str, Any]] = []
         for name in event_type_decos:
             setattr(filter_obj, name, _decorator_factory(registry)(event_type=name))
@@ -411,6 +424,119 @@ class AstrBotShim:
                 raise NotImplementedError("provider shim: runtime injects real provider")
 
         provider_mod.Provider = Provider
+
+        # -- llm_tool / agent 桩装饰器（v4.30 agent 集成面；agent 集成层 20261208）--
+        # 真实 AstrBot：astrbot.api re-export register_llm_tool/register_agent
+        # （api/__init__.py）。桩仿其签名与收集语义；sys.modules.setdefault 保证
+        # 真实 AstrBot 在场时不覆盖（collected_* 读真实注册面，缺席即空）。
+        api_mod = modules["astrbot.api"]
+        llm_tools_registry: List[Dict[str, Any]] = []
+        agents_registry: List[Dict[str, Any]] = []
+
+        def _make_llm_tool_decorator(source: str):
+            """llm_tool 装饰器工厂：api 级（astrbot.api.llm_tool）与 filter 级
+            （filter.llm_tool，生产 huanfang-core 形态）共享同一收集表，
+            source 标记供 PluginHost 桥接时选择 handler 适配形状。"""
+
+            def llm_tool(name: Optional[str] = None, **meta: Any):
+                """@llm_tool / @llm_tool("name") 桩：登记收集，返回原函数。
+
+                真实 AstrBot 解析函数 docstring 生成 JSON Schema 参数表；桩只记
+                docstring 原文——参数表解析/合成是同步侧（ToolSetAdapter）的职责。
+                """
+
+                def _collect(fn: Callable, tool_name: Optional[str]) -> Callable:
+                    llm_tools_registry.append({
+                        "fn": fn,
+                        "name": tool_name or getattr(fn, "__name__", ""),
+                        "description": (fn.__doc__ or "").strip(),
+                        "meta": dict(meta),
+                        "source": source,
+                    })
+                    return fn
+
+                # 无参直接装饰：@llm_tool（函数作为第一参传入）
+                if callable(name):
+                    return _collect(name, None)
+                return lambda fn: _collect(fn, name)
+
+            llm_tool.registry = llm_tools_registry  # type: ignore[attr-defined]
+            return llm_tool
+
+        llm_tool = _make_llm_tool_decorator("api")
+        # filter.llm_tool（Amo 生产插件形态）：工具登记而非事件过滤
+        filter_obj.llm_tool = _make_llm_tool_decorator("filter")
+
+        class _AgentStub:
+            """RegisteringAgent 桩：.llm_tool() 追加工具到该 agent（AstrBot 同形）。"""
+
+            def __init__(self, entry: Dict[str, Any]) -> None:
+                self._entry = entry
+
+            @property
+            def name(self) -> str:
+                return str(self._entry.get("name", ""))
+
+            @property
+            def instruction(self) -> str:
+                return str(self._entry.get("instruction", ""))
+
+            @property
+            def tools(self) -> List[str]:
+                return list(self._entry.get("tools") or [])
+
+            def llm_tool(self, tool_name: str) -> "_AgentStub":
+                self._entry.setdefault("tools", []).append(str(tool_name))
+                return self
+
+        def agent(name: str = "", instruction: str = "",
+                  tools: Optional[List[str]] = None, run_hooks: Any = None, **meta: Any):
+            """@agent 桩：register_agent(name, instruction, tools, run_hooks) 同签名。"""
+
+            def _collect(fn: Callable, agent_name: str) -> _AgentStub:
+                entry: Dict[str, Any] = {
+                    "fn": fn,
+                    "name": agent_name or getattr(fn, "__name__", ""),
+                    "instruction": instruction,
+                    "tools": list(tools or []),
+                    "run_hooks": run_hooks,
+                    "meta": dict(meta),
+                }
+                agents_registry.append(entry)
+                return _AgentStub(entry)
+
+            # 无参直接装饰：@agent（函数作为第一参传入）
+            if callable(name):
+                return _collect(name, "")
+            return lambda fn: _collect(fn, name)
+
+        agent.registry = agents_registry  # type: ignore[attr-defined]
+        api_mod.llm_tool = llm_tool
+        api_mod.agent = agent
+
+        # FunctionTool/ToolSet 形状桩（api/__init__.py 同 re-export；仅形状无行为）
+        class FunctionTool:
+            def __init__(self, name: str = "", description: str = "",
+                         parameters: Optional[Dict[str, Any]] = None,
+                         handler: Any = None) -> None:
+                self.name = name
+                self.description = description
+                self.parameters = parameters or {}
+                self.handler = handler
+
+        class ToolSet:
+            def __init__(self, tools: Optional[List[Any]] = None) -> None:
+                self.tools = list(tools or [])
+
+        api_mod.FunctionTool = FunctionTool
+        api_mod.ToolSet = ToolSet
+
+        # astrbot.api.agents：agent 运行时类型族的导入形状桩（api/agents.py 同位）
+        agents_mod = modules["astrbot.api.agents"]
+        for _type_name in ("AgentRuntime", "AgentSession", "AgentTurn", "AgentInput",
+                           "AgentService", "AgentRun", "RuntimeEvent", "Message",
+                           "ContentPart", "Output"):
+            setattr(agents_mod, _type_name, type(_type_name, (), {}))
         return modules
 
     @classmethod
@@ -418,6 +544,24 @@ class AstrBotShim:
         event_mod = sys.modules.get("astrbot.api.event")
         filter_obj = getattr(event_mod, "filter", None) if event_mod else None
         return list(getattr(filter_obj, "registry", []) or [])
+
+    @classmethod
+    def collected_llm_tools(cls) -> List[Dict[str, Any]]:
+        """@llm_tool 桩收集的工具（fn/name/description/meta）。
+
+        真实 AstrBot 在场时读真实模块的注册面（无 .registry 属性 → 空表，
+        与 collected_filters 对真实模块的行为一致）。
+        """
+        api_mod = sys.modules.get("astrbot.api")
+        fn = getattr(api_mod, "llm_tool", None) if api_mod else None
+        return list(getattr(fn, "registry", []) or []) if fn else []
+
+    @classmethod
+    def collected_agents(cls) -> List[Dict[str, Any]]:
+        """@agent 桩收集的 agent（fn/name/instruction/tools/run_hooks/meta）。"""
+        api_mod = sys.modules.get("astrbot.api")
+        fn = getattr(api_mod, "agent", None) if api_mod else None
+        return list(getattr(fn, "registry", []) or []) if fn else []
 
 
 # ---------------------------------------------------------------------------
@@ -808,6 +952,22 @@ class PluginHost:
 
     def _wire_plugin(self, info: PluginInfo, ctx: PluginContext, instance: Any) -> None:
         """duck-typed 接线：AstrBot 风格 handle_event / filter 装饰器 / handle_message。"""
+        # 0) @llm_tool / @filter.llm_tool 收集的工具 → ctx.tools
+        #    （L0 桥：PluginHost.tools() → AgentHub.sync_plugin_tools →
+        #    ToolRegistry → agent 工具循环可调；规格 §3.3 L0 主路径。
+        #    工具桥不依赖 EventBus——置于下方 events 早退之前）
+        for entry in AstrBotShim.collected_llm_tools():
+            fn = entry.get("fn")
+            tool_name = str(entry.get("name") or "")
+            if not callable(fn) or not tool_name:
+                continue
+            ctx.tools[tool_name] = {
+                "handler": _adapt_collected_llm_tool(fn, str(entry.get("source") or "api"),
+                                                     instance=instance),
+                "schema": {},
+                "description": str(entry.get("description") or ""),
+                "plugin_id": info.manifest.plugin_id,
+            }
         if self.events is None:
             return
         # 1) 实例方法 handle_event / on_event
@@ -850,6 +1010,12 @@ class PluginHost:
             "llm_response": "llm.response",
             "tool_use": "tool.use",
             "tool_result": "tool.result",
+            # on_* 钩子族（AstrBot EventType 同位）→ 同一总线类型
+            "on_llm_request": "llm.request",
+            "on_llm_response": "llm.response",
+            "on_using_llm_tool": "tool.use",
+            "on_llm_tool_respond": "tool.result",
+            # on_agent_begin/on_agent_done 无 NEXORA 总线同名物 → astrbot.* 回退
         }
         return mapping.get(astrbot_event, f"astrbot.{astrbot_event}")
 
@@ -1091,6 +1257,47 @@ async def _await_result(coro: Any) -> None:
         await coro
     except Exception:
         pass
+
+
+def _adapt_collected_llm_tool(fn: Callable, source: str, *,
+                              instance: Any = None) -> Callable:
+    """收集到的 @llm_tool handler → ToolExecutor 约定（event_view, **kwargs）。
+
+    两种生产形态（按桩的 source 标记区分）：
+
+    - ``filter.llm_tool``（Amo huanfang-core 形态）：类定义期收集的**未绑定**
+      函数 ``(self, args: dict)``——经实例绑定（工具名 = 方法名）后适配为
+      ``bound(args_kwargs)``；非方法形态（无 self 首参）直接 ``fn(kwargs)``；
+    - ``astrbot.api.llm_tool``（AstrBot 文档形态）：``(event, **kwargs)``
+      ——与 ToolExecutor 约定天然一致，直通。
+    """
+    if source != "filter":
+        return fn
+    try:
+        params = list(inspect.signature(fn).parameters.values())
+    except (TypeError, ValueError):
+        params = []
+    positional = [p for p in params
+                  if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)]
+    needs_self = bool(positional) and positional[0].name in ("self", "cls")
+    bound = None
+    if needs_self and instance is not None:
+        candidate = getattr(instance, fn.__name__, None)
+        if callable(candidate):
+            bound = candidate
+
+    async def _wrapped(event_view: Optional[Mapping[str, Any]] = None, **kwargs: Any) -> Any:
+        if bound is not None:
+            result = bound(kwargs)
+        elif needs_self:
+            result = fn(None, kwargs)   # 无实例上下文：self 占位（L0 主路径不应出现）
+        else:
+            result = fn(kwargs)
+        if asyncio.iscoroutine(result) or isinstance(result, Awaitable):  # type: ignore[arg-type]
+            return await result
+        return result
+
+    return _wrapped
 
 
 __all__ = [

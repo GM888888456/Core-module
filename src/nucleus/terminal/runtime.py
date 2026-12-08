@@ -10,7 +10,8 @@
 职责（方案 4.1）：
 - 配置加载与校验；数据目录初始化；数据库连接和迁移；
 - 核心模块初始化顺序：Storage → Observability → EventBus → Network →
-  ProviderHub → PluginHost → Scheduler → Session(恢复)；
+  ProviderHub → PluginHost → AgentHub(可选，降级惰性) → Scheduler →
+  Session(恢复)；
 - Provider、插件和平台适配器注册；事件总线启动；任务调度器启动；
 - 健康检查和诊断（诊断包导出）；
 - 优雅关闭、状态持久化和启动恢复（崩溃后未干净关闭 → 恢复未完成任务并告警）。
@@ -96,6 +97,11 @@ class NexoraConfig:
     providers: List[Dict[str, Any]] = field(default_factory=list)
     models: List[Dict[str, Any]] = field(default_factory=list)
     features: Dict[str, Any] = field(default_factory=dict)
+    #: agent 配置段（结构照 AstrBot cmd_config.json ``agent`` 段：
+    #: {"runtime": ..., "config": {model/persona/compression/misc/subagents}}）。
+    #: 空 dict = 不装配 AgentHub（惰性：agent 集成层是可选装配位，
+    #: 装配失败也降级不炸 runtime，见 NexoraRuntime._assemble_agents）。
+    agent: Dict[str, Any] = field(default_factory=dict)
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> "NexoraConfig":
@@ -262,6 +268,8 @@ class NexoraRuntime:
         self.discovery = DiscoveryManager(logger=logger)
         self.providers: Optional[ProviderHub] = None
         self.plugins: Optional[PluginHost] = None
+        #: AgentHub（agent 集成层门面）；config.agent 为空或装配失败 → None（降级惰性）
+        self.agents: Optional[Any] = None
         self.scheduler: Optional[TaskScheduler] = None
         self.sessions: Optional[SessionManager] = None
         self.diagnostics: Optional[DiagnosticBundleExporter] = None
@@ -434,6 +442,19 @@ class NexoraRuntime:
         self.health.set("plugin_host", HealthStatus.OK,
                         detail=f"{len(self.plugins.plugins())} plugins discovered")
 
+        # AgentHub（agent 集成层，规格 20261208）：装配失败不炸 runtime——降级惰性
+        self._assemble_agents(log)
+        if self.agents is not None:
+            try:
+                await self.agents.start()
+            except Exception as exc:  # noqa: BLE001 - 启动失败同样降级，不阻断
+                self.agents = None
+                self.health.set("agent_hub", HealthStatus.DEGRADED,
+                                detail=f"hub start failed (degraded): {type(exc).__name__}: {exc}")
+                if log:
+                    log.warning("runtime", "agent hub start failed, degraded to None",
+                                error=f"{type(exc).__name__}: {exc}")
+
         # Scheduler
         sched_cfg = self.config.scheduler or {}
         self.scheduler = TaskScheduler(
@@ -461,6 +482,55 @@ class NexoraRuntime:
                         incomplete_session_runs=len(recovered_runs))
         self._emit("runtime.started", {"data_dir": str(self._data_dir),
                                        "unclean_shutdown": self.unclean_shutdown_detected})
+
+    def _assemble_agents(self, log: Optional[StructuredLogger]) -> None:
+        """装配 AgentHub（agent 集成层门面，规格 20261208）。
+
+        降级惰性纪律：config.agent 为空 = 不装配（agents=None）；装配过程
+        任何异常只记日志 + health 降级，**绝不阻断 runtime 启动**——agent
+        集成层是可选装配位，不是启动前提（独立运行原则，方案 0.3-1）。
+        """
+        agent_cfg = dict(self.config.agent or {})
+        if not agent_cfg:
+            self.health.set("agent_hub", HealthStatus.UNKNOWN, detail="not configured (惰性)")
+            return
+        if agent_cfg.get("enabled") is False:
+            self.health.set("agent_hub", HealthStatus.UNKNOWN, detail="disabled by config")
+            return
+        try:
+            # 惰性导入：agent 包自身出问题也不连坐 runtime 模块导入
+            from .agent import AgentHub
+            from .behavior_policy import BehaviorPolicy
+            from .model_router import ProviderRouter
+            from .tool_registry import ToolRegistry, register_default_tools
+
+            tools = ToolRegistry()
+            register_default_tools(tools)  # 动作库指引等默认工具（与 tool_registry 同口径）
+            hub = AgentHub(
+                tools=tools,
+                events=self.events,
+                router=ProviderRouter(self.config),
+                policy=BehaviorPolicy(),
+                agent_config=agent_cfg,
+            )
+            # 插件工具桥（L0 主路径）：PluginHost.tools() 变更 → 同步进 ToolRegistry
+            if self.plugins is not None:
+                self.plugins.on_tools_changed(
+                    lambda: hub.sync_plugin_tools(self.plugins.tools()))
+                hub.sync_plugin_tools(self.plugins.tools())
+            self.agents = hub
+            self.health.set("agent_hub", HealthStatus.OK,
+                            detail="AgentHub assembled (runtime=%s)" % agent_cfg.get("runtime", "nexora"))
+            if log:
+                log.info("runtime", "agent hub assembled",
+                         runtime=agent_cfg.get("runtime", "nexora"))
+        except Exception as exc:  # noqa: BLE001 - 装配失败降级，不炸启动
+            self.agents = None
+            self.health.set("agent_hub", HealthStatus.DEGRADED,
+                            detail=f"assembly failed (degraded): {type(exc).__name__}: {exc}")
+            if log:
+                log.warning("runtime", "agent hub assembly failed, degraded to None",
+                            error=f"{type(exc).__name__}: {exc}")
 
     def _background_adapter(self) -> BackgroundAdapter:
         platform = self.platform
@@ -592,7 +662,12 @@ class NexoraRuntime:
         self._set_state(RuntimeState.SHUTTING_DOWN)
         log = self.observability_logger
         errors: List[str] = []
-        # 逆序关闭：Scheduler → Plugins → EventBus → Network → Storage
+        # 逆序关闭：AgentHub → Scheduler → Plugins → EventBus → Network → Storage
+        if self.agents is not None:
+            try:
+                await self.agents.stop(drain_timeout=min(grace, 2.0))
+            except Exception as exc:
+                errors.append(f"agents: {exc}")
         if self.scheduler is not None:
             try:
                 await self.scheduler.stop(grace=min(grace, 2.0))
