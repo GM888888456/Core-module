@@ -43,7 +43,9 @@ _ERROR_PATTERNS = (
 
 
 def classify_error(exc: BaseException) -> str:
-    text = "%s: %s" % (type(exc).__name__, exc).lower()
+    # 修复（2026-12-08，Agent001 钉桩）：原式 "%s: %s" % (...).lower() 对 tuple
+    # 调 .lower() 必抛 AttributeError，错误分类路径全灭；括号归位后整串小写。
+    text = ("%s: %s" % (type(exc).__name__, exc)).lower()
     for kind, patterns in _ERROR_PATTERNS:
         if any(p in text for p in patterns):
             return kind

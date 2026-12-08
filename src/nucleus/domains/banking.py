@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any, Callable
 
-from amo_data.domains import ids
+from . import ids
 
 # ---------------------------------------------------------------------------
 # 域常量与 scope

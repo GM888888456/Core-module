@@ -28,7 +28,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
-from amo_data.domains import ids
+from . import ids
 
 DOMAIN = "identity.relationship"
 READ_SCOPE = "data:read:relationship"

@@ -27,10 +27,34 @@ import threading
 import time
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from decimal import Decimal
 from typing import Any, Callable
 
-from amo_data.domains import ids
-from amo_data.domains.banking import to_cents
+from . import ids
+from .banking import to_cents
+
+
+def _cents_passthrough(value: Any) -> int | None:
+    """分值原样归一（``total_cents`` 字段口径即整数分，**不得**再乘 100）。
+
+    整数/整数值数值 → int 分；bool/非数/亚分小数/非有限 → None。
+    """
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, Decimal):
+        number = value
+    elif isinstance(value, float):
+        number = Decimal(str(value))
+    else:
+        try:
+            number = Decimal(str(value).strip())
+        except (ArithmeticError, TypeError, ValueError):
+            return None
+    if not number.is_finite() or number != number.to_integral_value():
+        return None
+    return int(number)
 
 DOMAIN = "healthcare"
 HEALTH_READ_SCOPE = "health:read"
@@ -303,7 +327,16 @@ class TreatmentChain:
         domain_mode = str(mode or MODE_REAL).upper()
         if domain_mode not in DOMAIN_MODES:
             raise HealthcareError("未知 domain mode: %r" % domain_mode)
-        amount_cents = to_cents(quote.get("total_cents", quote.get("amount", 0)))
+        # 金额口径修复（2026-12-08，Agent000 发现）：total_cents 已是「分」，
+        # 原样取用；amount 是「元」，才经 to_cents 换算。原实现对 total_cents
+        # 再做 to_cents，金额放大 100 倍（50 元 → 5000 元）。
+        if "total_cents" in quote:
+            amount_cents = _cents_passthrough(quote.get("total_cents"))
+            if amount_cents is None:
+                raise HealthcareError("total_cents 必须为有效整数分值: %r"
+                                      % (quote.get("total_cents"),))
+        else:
+            amount_cents = to_cents(quote.get("amount", 0))
         if amount_cents is None or amount_cents <= 0:
             raise HealthcareError("治疗报价金额必须为正")
         key = str(idempotency_key or "").strip() or ids.new_id("TR")

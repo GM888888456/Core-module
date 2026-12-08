@@ -1,0 +1,678 @@
+# -*- coding: utf-8 -*-
+"""Runtime（方案 4.1）：框架统一运行入口——生命周期、状态机、恢复、健康、诊断。
+
+状态机（方案 4.1）::
+
+    Created → Configuring → Migrating → Initializing
+            → Running → ShuttingDown → Stopped
+                         ↘ Failed
+
+职责（方案 4.1）：
+- 配置加载与校验；数据目录初始化；数据库连接和迁移；
+- 核心模块初始化顺序：Storage → Observability → EventBus → Network →
+  ProviderHub → PluginHost → Scheduler → Session(恢复)；
+- Provider、插件和平台适配器注册；事件总线启动；任务调度器启动；
+- 健康检查和诊断（诊断包导出）；
+- 优雅关闭、状态持久化和启动恢复（崩溃后未干净关闭 → 恢复未完成任务并告警）。
+
+启动失败必须报告模块、错误类型、诊断 ID 和可执行恢复建议（StartupError），
+不得吞掉异常后继续呈现"运行正常"。
+
+独立运行（方案 0.3-1）：启动全程不需要 VPS/Docker/外部 Python/Redis/远端 DB；
+网络、Provider、插件都是可注册的可替换组件，不是启动前提。
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import time
+import uuid
+from dataclasses import dataclass, field
+from enum import Enum
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional
+
+from .errors import ConfigError, NexoraError, StartupError, new_diagnostic_id
+from .event_bus import EventBus
+from .network import DiscoveryManager, NetworkClient, NetworkStateMonitor, UrllibTransport
+from .observability import (
+    DiagnosticBundleExporter,
+    HealthRegistry,
+    HealthStatus,
+    MetricsRegistry,
+    SilentLogger,
+    StructuredLogger,
+    Tracer,
+)
+from .plugin_system import PluginHost
+from .provider_hub import InMemorySecretStore, ModelSpec, ProviderHub, ProviderSpec, SecretStore
+from .scheduler import BackgroundAdapter, TaskScheduler
+from .session import SessionManager
+from .storage import StorageEngine
+
+RUNTIME_STATE_FILE = "runtime_state.json"
+
+
+class RuntimeState(str, Enum):
+    CREATED = "created"
+    CONFIGURING = "configuring"
+    MIGRATING = "migrating"
+    INITIALIZING = "initializing"
+    RUNNING = "running"
+    SHUTTING_DOWN = "shutting_down"
+    STOPPED = "stopped"
+    FAILED = "failed"
+
+
+#: 方案 4.1 状态机合法迁移
+ALLOWED_TRANSITIONS: Dict[str, frozenset] = {
+    RuntimeState.CREATED.value: frozenset({RuntimeState.CONFIGURING.value, RuntimeState.FAILED.value}),
+    RuntimeState.CONFIGURING.value: frozenset({RuntimeState.MIGRATING.value, RuntimeState.FAILED.value}),
+    RuntimeState.MIGRATING.value: frozenset({RuntimeState.INITIALIZING.value, RuntimeState.FAILED.value}),
+    RuntimeState.INITIALIZING.value: frozenset({RuntimeState.RUNNING.value, RuntimeState.FAILED.value}),
+    RuntimeState.RUNNING.value: frozenset({RuntimeState.SHUTTING_DOWN.value, RuntimeState.FAILED.value}),
+    RuntimeState.SHUTTING_DOWN.value: frozenset({RuntimeState.STOPPED.value, RuntimeState.FAILED.value}),
+    RuntimeState.STOPPED.value: frozenset({RuntimeState.CONFIGURING.value}),  # 重启
+    RuntimeState.FAILED.value: frozenset({RuntimeState.CONFIGURING.value}),   # 修复后重启
+}
+
+
+# ---------------------------------------------------------------------------
+# 配置（方案 4.1：配置加载与校验；TOML/JSON 可读可迁移可校验）
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class NexoraConfig:
+    data_dir: str = ""
+    app_name: str = "nexora"
+    log_level: str = "info"
+    log_to_file: bool = True
+    event_bus: Dict[str, Any] = field(default_factory=lambda: {"max_queue": 4096, "overflow": "dead_letter", "persist": False})
+    scheduler: Dict[str, Any] = field(default_factory=lambda: {"max_concurrency": 4})
+    network: Dict[str, Any] = field(default_factory=lambda: {"proxy": None, "verify_tls": True, "timeout": 30.0})
+    plugin_dirs: List[str] = field(default_factory=list)
+    providers: List[Dict[str, Any]] = field(default_factory=list)
+    models: List[Dict[str, Any]] = field(default_factory=list)
+    features: Dict[str, Any] = field(default_factory=dict)
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "NexoraConfig":
+        known = {f for f in cls.__dataclass_fields__}  # type: ignore[attr-defined]
+        kwargs = {k: v for k, v in d.items() if k in known}
+        cfg = cls(**kwargs)
+        cfg.validate()
+        return cfg
+
+    @classmethod
+    def from_json_file(cls, path: Any) -> "NexoraConfig":
+        p = Path(path)
+        if not p.exists():
+            raise ConfigError(f"config file not found: {p}", module="runtime",
+                              suggestions=["检查配置路径", "或改用 from_dict 内联配置"])
+        try:
+            return cls.from_dict(json.loads(p.read_text(encoding="utf-8")))
+        except json.JSONDecodeError as exc:
+            raise ConfigError(f"config file is not valid JSON: {exc}", module="runtime",
+                              suggestions=["用 JSON 校验工具检查语法"]) from exc
+
+    def validate(self) -> None:
+        if not self.data_dir:
+            raise ConfigError(
+                "data_dir is required",
+                module="runtime",
+                diagnostic_id=new_diagnostic_id(),
+                suggestions=["在配置中提供 data_dir（NEXORA 自主管理的数据目录）",
+                             "示例：data_dir: ~/.nexora 或应用沙箱目录"],
+            )
+        if self.log_level not in ("debug", "info", "warning", "error"):
+            raise ConfigError(f"invalid log_level: {self.log_level}", module="runtime",
+                              suggestions=["debug/info/warning/error 之一"])
+        if not str(self.data_dir).strip():
+            raise ConfigError("data_dir must not be blank", module="runtime")
+
+
+# ---------------------------------------------------------------------------
+# 平台适配（方案 2.1 Platform Adapter / 方案 4.1 平台适配器注册）
+# ---------------------------------------------------------------------------
+
+
+class PlatformAdapter:
+    """平台适配器接口：文件系统/凭据存储/通知/后台任务/网络探针。
+
+    默认实现面向通用本地文件系统；iOS 注入 Keychain/NWPathMonitor/BGTask 适配，
+    桌面注入各自安全存储。业务逻辑不散布平台判断（方案 2.3）。
+    """
+
+    name = "generic"
+
+    def __init__(self, data_dir: Path) -> None:
+        self.data_dir = Path(data_dir)
+
+    # 凭据（方案 4.8：iOS Keychain 优先；桌面用各自安全凭据存储）
+    def get_secret(self, ref: str) -> Optional[str]:
+        path = self.data_dir / "secrets" / f"{ref}.key"
+        if path.exists():
+            return path.read_text(encoding="utf-8").strip()
+        return None
+
+    def set_secret(self, ref: str, secret: str) -> None:
+        path = self.data_dir / "secrets" / f"{ref}.key"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(secret, encoding="utf-8")
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+
+    def delete_secret(self, ref: str) -> bool:
+        path = self.data_dir / "secrets" / f"{ref}.key"
+        if path.exists():
+            path.unlink()
+            return True
+        return False
+
+    # 通知
+    def notify(self, title: str, body: str = "") -> None:
+        pass  # 默认 no-op；平台注入系统通知
+
+    # 后台任务（方案 4.6/6.8：平台后台能力适配）
+    def schedule_background(self, task_id: str, delay_s: float) -> bool:
+        return False
+
+    # 网络可达性探针（注入 NetworkStateMonitor）
+    def reachability_probe(self) -> bool:
+        return True
+
+    def shutdown(self) -> None:
+        pass
+
+
+class FileSecretStore:
+    """SecretStore 实现：凭据放平台适配层（iOS 可替换为 Keychain 实现）。"""
+
+    def __init__(self, adapter: PlatformAdapter) -> None:
+        self._adapter = adapter
+
+    def get(self, ref: str) -> Optional[str]:
+        return self._adapter.get_secret(ref)
+
+    def set(self, ref: str, secret: str) -> None:
+        self._adapter.set_secret(ref, secret)
+
+    def delete(self, ref: str) -> bool:
+        return self._adapter.delete_secret(ref)
+
+    def __repr__(self) -> str:
+        return f"FileSecretStore(adapter={self._adapter.name})"
+
+
+# ---------------------------------------------------------------------------
+# 启动失败记录（方案 4.1：模块、错误类型、诊断 ID、恢复建议）
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class StartupFailure:
+    module: str
+    error_type: str
+    message: str
+    diagnostic_id: str
+    suggestions: List[str] = field(default_factory=list)
+    ts: float = field(default_factory=time.time)
+    state_at_failure: str = ""
+    details: Dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "module": self.module, "error_type": self.error_type, "message": self.message,
+            "diagnostic_id": self.diagnostic_id, "suggestions": self.suggestions,
+            "ts": self.ts, "state_at_failure": self.state_at_failure, "details": self.details,
+        }
+
+
+# ---------------------------------------------------------------------------
+# NexoraRuntime
+# ---------------------------------------------------------------------------
+
+
+class NexoraRuntime:
+    def __init__(
+        self,
+        config: NexoraConfig,
+        *,
+        platform: Optional[PlatformAdapter] = None,
+        logger: Optional[StructuredLogger] = None,
+    ) -> None:
+        self.config = config
+        self.state = RuntimeState.CREATED
+        self._state_history: List[Dict[str, Any]] = []
+        self.started_at: Optional[float] = None
+        self.platform = platform
+        # 组件占位（start() 时装配）
+        self.storage: Optional[StorageEngine] = None
+        self.observability_logger: Optional[StructuredLogger] = logger
+        self.health = HealthRegistry()
+        self.metrics = MetricsRegistry()
+        self.tracer = Tracer()
+        self.events: Optional[EventBus] = None
+        self.network: Optional[NetworkClient] = None
+        self.network_monitor: Optional[NetworkStateMonitor] = None
+        self.discovery = DiscoveryManager(logger=logger)
+        self.providers: Optional[ProviderHub] = None
+        self.plugins: Optional[PluginHost] = None
+        self.scheduler: Optional[TaskScheduler] = None
+        self.sessions: Optional[SessionManager] = None
+        self.diagnostics: Optional[DiagnosticBundleExporter] = None
+        self.last_failure: Optional[StartupFailure] = None
+        self.unclean_shutdown_detected = False
+        self._data_dir = Path(config.data_dir).expanduser()
+
+    # -- 状态机 ---------------------------------------------------------------------------
+
+    def _set_state(self, new_state: RuntimeState) -> None:
+        allowed = ALLOWED_TRANSITIONS.get(self.state.value, frozenset())
+        if new_state.value not in allowed:
+            raise StartupError(
+                f"illegal runtime state transition: {self.state.value} → {new_state.value}",
+                module="runtime",
+                suggestions=["检查启动/关闭序列是否被并发调用"],
+            )
+        self._state_history.append({"from": self.state.value, "to": new_state.value, "ts": time.time()})
+        self.state = new_state
+        self._persist_state()
+
+    def _persist_state(self) -> None:
+        try:
+            self._data_dir.mkdir(parents=True, exist_ok=True)
+            payload = {
+                "state": self.state.value,
+                "app_name": self.config.app_name,
+                "started_at": self.started_at,
+                "updated_at": time.time(),
+                "pid": os.getpid(),
+                "schema_version": self.storage.current_schema_version() if self.storage and self.storage.is_open else None,
+                "unclean_shutdown_detected": self.unclean_shutdown_detected,
+            }
+            (self._data_dir / RUNTIME_STATE_FILE).write_text(
+                json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+        except OSError:
+            pass  # 状态文件是尽力而为，不因它阻断主流程
+
+    def read_persisted_state(self) -> Optional[Dict[str, Any]]:
+        p = self._data_dir / RUNTIME_STATE_FILE
+        if not p.exists():
+            return None
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            return None
+
+    # -- 启动（方案 4.1 初始化顺序） ----------------------------------------------------------
+
+    async def start(self) -> "NexoraRuntime":
+        try:
+            self._transition_to(RuntimeState.CONFIGURING)
+            self._configure()
+            self._transition_to(RuntimeState.MIGRATING)
+            self._migrate()
+            self._transition_to(RuntimeState.INITIALIZING)
+            await self._initialize()
+            self._transition_to(RuntimeState.RUNNING)
+            self.started_at = time.time()
+            self._persist_state()
+            if self.observability_logger:
+                self.observability_logger.info("runtime", "started", state=self.state.value,
+                                               data_dir=str(self._data_dir))
+            self.health.set("runtime", HealthStatus.OK, detail="running")
+            return self
+        except Exception as exc:
+            failure = self._handle_startup_failure(exc)
+            if isinstance(exc, NexoraError):
+                raise
+            # 非框架异常也包装成 StartupError：必须报告模块、错误类型、诊断 ID、恢复建议
+            raise StartupError(
+                f"startup failed in {failure.module}: {failure.message}",
+                module=failure.module,
+                kind=failure.error_type,
+                diagnostic_id=failure.diagnostic_id,
+                suggestions=failure.suggestions,
+                details=failure.details,
+            ) from exc
+
+    def _transition_to(self, state: RuntimeState) -> None:
+        self._set_state(state)
+
+    def _configure(self) -> None:
+        """配置校验 + 数据目录初始化（方案 4.1）。"""
+        self.config.validate()
+        self._data_dir.mkdir(parents=True, exist_ok=True)
+        if self.platform is None:
+            self.platform = PlatformAdapter(self._data_dir)
+        if self.observability_logger is None:
+            log_file = self._data_dir / "logs" / "nexora.jsonl" if self.config.log_to_file else None
+            if log_file:
+                log_file.parent.mkdir(parents=True, exist_ok=True)
+            self.observability_logger = StructuredLogger(
+                name=self.config.app_name, level=self.config.log_level, file_path=log_file
+            )
+        self.health.set("runtime", HealthStatus.UNKNOWN, detail="configuring")
+
+    def _migrate(self) -> None:
+        """数据库连接和迁移（方案 4.1/4.10：版本化、迁移前备份、失败回滚）。"""
+        self.storage = StorageEngine(self._data_dir, logger=self.observability_logger)
+        report = self.storage.initialize()
+        self.health.set("storage", HealthStatus.OK, detail=f"schema v{report.to_version}",
+                        schema_version=report.to_version)
+        if self.observability_logger:
+            self.observability_logger.info("runtime", "storage ready",
+                                           from_version=report.from_version, to_version=report.to_version,
+                                           applied=report.applied)
+
+    async def _initialize(self) -> None:
+        log = self.observability_logger
+        assert self.storage is not None
+        # 崩溃恢复检测：上次状态不是 stopped → 不干净关闭
+        persisted = self.read_persisted_state()
+        if persisted and persisted.get("state") in (RuntimeState.RUNNING.value, RuntimeState.SHUTTING_DOWN.value,
+                                                    RuntimeState.INITIALIZING.value):
+            self.unclean_shutdown_detected = True
+            if log:
+                log.warning("runtime", "unclean shutdown detected, running recovery",
+                            previous_state=persisted.get("state"), previous_pid=persisted.get("pid"))
+
+        # EventBus
+        eb_cfg = self.config.event_bus or {}
+        self.events = EventBus(
+            max_queue=int(eb_cfg.get("max_queue", 4096)),
+            overflow=str(eb_cfg.get("overflow", "dead_letter")),
+            persist=bool(eb_cfg.get("persist", False)),
+            storage=self.storage,
+            logger=log,
+        )
+        await self.events.start()
+        self.health.set("event_bus", HealthStatus.OK)
+
+        # Network（独立运行：网络不是启动前提；探针/代理可配）
+        net_cfg = self.config.network or {}
+        transport = UrllibTransport(proxy=net_cfg.get("proxy"),
+                                    verify_tls=bool(net_cfg.get("verify_tls", True)))
+        self.network = NetworkClient(transport=transport, tracer=self.tracer, logger=log,
+                                     default_timeout=float(net_cfg.get("timeout", 30.0)))
+        self.network_monitor = NetworkStateMonitor(
+            probe=(self.platform.reachability_probe if self.platform else None),
+            interval=float(net_cfg.get("monitor_interval", 15.0)),
+            event_bus=self.events, logger=log,
+        )
+        await self.network_monitor.start()
+        self.discovery.register(_NoopDiscovery(), enabled=False)
+        self.health.set("network", HealthStatus.OK, detail="client ready (no startup dependency)")
+
+        # ProviderHub（密钥经平台适配层 SecretStore，不落明文日志）
+        secrets: SecretStore = FileSecretStore(self.platform) if self.platform else InMemorySecretStore()
+        self.providers = ProviderHub(network=self.network, secrets=secrets, logger=log)
+        for p in self.config.providers:
+            self.providers.register_provider(ProviderSpec(**{k: v for k, v in p.items()
+                                                             if k in ProviderSpec.__dataclass_fields__}))  # type: ignore[attr-defined]
+        for m in self.config.models:
+            self.providers.register_model(ModelSpec(**{k: v for k, v in m.items()
+                                                       if k in ModelSpec.__dataclass_fields__}))  # type: ignore[attr-defined]
+        self.health.set("provider_hub", HealthStatus.OK,
+                        detail=f"{len(self.providers.providers())} providers registered")
+
+        # PluginHost（插件发现是可选步骤：目录不存在不阻断启动）
+        self.plugins = PluginHost(
+            self.storage, event_bus=self.events, provider_hub=self.providers, logger=log,
+            signature_verifier=self.config.features.get("plugin_signature_verifier"),
+        )
+        for plugin_dir in self.config.plugin_dirs:
+            p = Path(plugin_dir).expanduser()
+            if p.exists():
+                self.plugins.discover(p)
+        self.health.set("plugin_host", HealthStatus.OK,
+                        detail=f"{len(self.plugins.plugins())} plugins discovered")
+
+        # Scheduler
+        sched_cfg = self.config.scheduler or {}
+        self.scheduler = TaskScheduler(
+            storage=self.storage, event_bus=self.events, logger=log,
+            max_concurrency=int(sched_cfg.get("max_concurrency", 4)),
+            background=self._background_adapter(),
+        )
+        recovery = self.scheduler.recover()
+        await self.scheduler.start()
+        self.health.set("scheduler", HealthStatus.OK, detail=f"recovered={recovery}")
+
+        # Session（崩溃后恢复未完成任务状态，方案 4.2.4/4.2.8）
+        self.sessions = SessionManager(self.storage, event_bus=self.events, logger=log)
+        recovered_runs = self.sessions.recover_incomplete_tasks()
+
+        # Observability 诊断导出
+        self.diagnostics = DiagnosticBundleExporter(
+            logger=self.observability_logger or SilentLogger(), health=self.health,
+            metrics=self.metrics, tracer=self.tracer,
+        )
+        if (self.unclean_shutdown_detected or recovered_runs or recovery.get("interrupted_runs")) and log:
+            log.warning("runtime", "recovery summary",
+                        unclean=self.unclean_shutdown_detected,
+                        interrupted_task_runs=recovery.get("interrupted_runs", 0),
+                        incomplete_session_runs=len(recovered_runs))
+        self._emit("runtime.started", {"data_dir": str(self._data_dir),
+                                       "unclean_shutdown": self.unclean_shutdown_detected})
+
+    def _background_adapter(self) -> BackgroundAdapter:
+        platform = self.platform
+        outer = self
+
+        class _RuntimeBackground(BackgroundAdapter):
+            def on_task_scheduled(self, task: Any) -> None:
+                if platform is not None:
+                    delay = float(task.schedule.get("delay") or task.schedule.get("interval_s") or 0.0)
+                    platform.schedule_background(task.task_id, delay)
+
+            def request_background_execution(self, task_id: str) -> bool:
+                return platform.schedule_background(task_id, 0.0) if platform else False
+
+        return _RuntimeBackground()
+
+    def _handle_startup_failure(self, exc: BaseException) -> StartupFailure:
+        """启动失败：报告模块、错误类型、诊断 ID、恢复建议；持久化失败记录（方案 4.1）。"""
+        if isinstance(exc, NexoraError):
+            failure = StartupFailure(
+                module=exc.module, error_type=type(exc).__name__, message=exc.message,
+                diagnostic_id=exc.diagnostic_id, suggestions=exc.suggestions,
+                state_at_failure=self.state.value, details=exc.details,
+            )
+        else:
+            failure = StartupFailure(
+                module="runtime", error_type=type(exc).__name__, message=str(exc),
+                diagnostic_id=new_diagnostic_id(),
+                suggestions=["查看日志与诊断包", "确认数据目录可写、依赖组件可用"],
+                state_at_failure=self.state.value,
+            )
+        self.last_failure = failure
+        try:
+            self.state = RuntimeState.FAILED
+            self._persist_state()
+            # 失败记录落盘（不依赖 storage 可用）
+            try:
+                self._data_dir.mkdir(parents=True, exist_ok=True)
+                fail_path = self._data_dir / "startup_failures.json"
+                existing = []
+                if fail_path.exists():
+                    try:
+                        existing = json.loads(fail_path.read_text(encoding="utf-8"))
+                    except (json.JSONDecodeError, OSError):
+                        existing = []
+                existing.append(failure.to_dict())
+                fail_path.write_text(json.dumps(existing[-20:], ensure_ascii=False, indent=2), encoding="utf-8")
+            except OSError:
+                pass
+            if self.storage is not None and self.storage.is_open:
+                self.storage.audit("runtime", "startup.failed", failure.diagnostic_id,
+                                   permitted=False, **failure.to_dict())
+            if self.observability_logger:
+                self.observability_logger.error(
+                    "runtime", f"startup failed in {failure.module}: {failure.message}",
+                    error_id=failure.diagnostic_id, suggestions=failure.suggestions,
+                )
+        except Exception:
+            pass  # 失败处理本身不再抛错
+        return failure
+
+    # -- 注册接口（方案 4.1：Provider、插件和平台适配器注册） --------------------------------------
+
+    def register_provider(self, spec: ProviderSpec, *, adapter: Any = None) -> None:
+        self._require_started().providers.register_provider(spec, adapter=adapter)
+
+    def register_model(self, spec: ModelSpec) -> None:
+        self._require_started().providers.register_model(spec)
+
+    def register_local_provider(self, provider_id: str, impl: Any, *, models: Optional[List] = None) -> None:
+        self._require_started().providers.register_local_provider(provider_id, impl, models=models)
+
+    def add_plugin_dir(self, path: Any, *, auto_enable: bool = True) -> List[Any]:
+        host = self._require_started().plugins
+        manifests = host.discover(path)
+        if auto_enable:
+            for m in manifests:
+                try:
+                    host.install(m.plugin_id)
+                    host.enable(m.plugin_id)
+                except NexoraError as exc:
+                    if self.observability_logger:
+                        self.observability_logger.warning("runtime", "plugin auto-enable failed",
+                                                          plugin_id=m.plugin_id, error=str(exc))
+        return manifests
+
+    def register_platform_adapter(self, adapter: PlatformAdapter) -> None:
+        """运行中替换平台适配器（如 iOS Keychain 适配注入）。"""
+        self.platform = adapter
+        if self.providers is not None:
+            self.providers.secrets = FileSecretStore(adapter)
+
+    # -- 健康与诊断（方案 4.1/4.11） -------------------------------------------------------------
+
+    def health_report(self) -> Dict[str, Any]:
+        runtime_health = self.health.snapshot()
+        overall = self.health.overall()
+        report = {
+            "state": self.state.value,
+            "overall": overall.value,
+            "uptime_s": (time.time() - self.started_at) if (self.started_at and self.state == RuntimeState.RUNNING) else None,
+            "modules": runtime_health,
+            "unclean_shutdown_detected": self.unclean_shutdown_detected,
+            "last_failure": self.last_failure.to_dict() if self.last_failure else None,
+        }
+        if self.state == RuntimeState.RUNNING:
+            report["counts"] = {
+                "sessions": len(self.sessions.list_sessions(status="active")[0]) if self.sessions else 0,
+                "providers": len(self.providers.providers()) if self.providers else 0,
+                "plugins": len(self.plugins.plugins()) if self.plugins else 0,
+                "tasks": self.scheduler.stats().get("total_tasks", 0) if self.scheduler else 0,
+            }
+        return report
+
+    def export_diagnostics(self, *, tag: str = "", extra: Optional[Dict[str, Any]] = None) -> Path:
+        """可导出诊断包（方案 4.11）：日志（脱敏）/健康/指标/追踪/DB 状态/迁移记录。"""
+        self._require_started()
+        assert self.diagnostics is not None and self.storage is not None
+        return self.diagnostics.export(
+            self.storage.exports_dir, storage=self.storage,
+            runtime_state=self.read_persisted_state(), extra=extra, tag=tag,
+        )
+
+    # -- 优雅关闭（方案 4.1） ------------------------------------------------------------------------
+
+    async def stop(self, *, grace: float = 3.0) -> None:
+        if self.state not in (RuntimeState.RUNNING, RuntimeState.FAILED):
+            return
+        self._set_state(RuntimeState.SHUTTING_DOWN)
+        log = self.observability_logger
+        errors: List[str] = []
+        # 逆序关闭：Scheduler → Plugins → EventBus → Network → Storage
+        if self.scheduler is not None:
+            try:
+                await self.scheduler.stop(grace=min(grace, 2.0))
+            except Exception as exc:
+                errors.append(f"scheduler: {exc}")
+        if self.plugins is not None:
+            try:
+                self.plugins.shutdown()
+            except Exception as exc:
+                errors.append(f"plugins: {exc}")
+        if self.events is not None:
+            try:
+                await self.events.stop(drain_timeout=min(grace, 2.0))
+            except Exception as exc:
+                errors.append(f"event_bus: {exc}")
+        if self.network_monitor is not None:
+            try:
+                await self.network_monitor.stop()
+            except Exception as exc:
+                errors.append(f"network_monitor: {exc}")
+        if self.network is not None:
+            try:
+                await self.network.close()
+            except Exception as exc:
+                errors.append(f"network: {exc}")
+        if self.platform is not None:
+            try:
+                self.platform.shutdown()
+            except Exception as exc:
+                errors.append(f"platform: {exc}")
+        if self.storage is not None:
+            try:
+                self.storage.backup("shutdown")
+                self.storage.close()
+            except Exception as exc:
+                errors.append(f"storage: {exc}")
+        if errors and log:
+            for e in errors:
+                log.warning("runtime", "shutdown component error", error=e)
+        try:
+            self._set_state(RuntimeState.STOPPED)
+        except Exception:
+            self.state = RuntimeState.STOPPED  # 兜底：状态记录失败不阻断关闭
+            self._persist_state()
+        if log:
+            log.info("runtime", "stopped", errors=errors)
+
+    # -- 便捷入口 ------------------------------------------------------------------------------------
+
+    def _require_started(self) -> "NexoraRuntime":
+        if self.state != RuntimeState.RUNNING:
+            raise StartupError(f"runtime not running (state={self.state.value})", module="runtime",
+                               suggestions=["先 await runtime.start()"])
+        return self
+
+    def _emit(self, event_type: str, payload: Dict[str, Any]) -> None:
+        if self.events is not None:
+            try:
+                self.events.publish(event_type, payload, source="runtime")
+            except Exception:
+                pass
+
+    async def __aenter__(self) -> "NexoraRuntime":
+        return await self.start()
+
+    async def __aexit__(self, *exc_info: Any) -> None:
+        await self.stop()
+
+
+class _NoopDiscovery:
+    name = "noop"
+
+    def start(self, service_type: str, on_found: Callable[[Dict[str, Any]], None]) -> None:
+        pass
+
+    def stop(self) -> None:
+        pass
+
+
+__all__ = [
+    "NexoraRuntime", "NexoraConfig", "RuntimeState", "PlatformAdapter", "FileSecretStore",
+    "StartupFailure", "ALLOWED_TRANSITIONS", "RUNTIME_STATE_FILE",
+]

@@ -29,8 +29,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from amo_data.domains import ids
-from amo_data.domains.banking import to_cents
+from . import ids
+from .banking import to_cents
 
 DOMAIN = "market"
 READ_SCOPE = "market:read"

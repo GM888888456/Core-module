@@ -28,7 +28,7 @@ scope 命名（``data:write:*`` / ``data:read:*`` / ``domain:`` 前缀）保持�
 路由层把 Principal 传进来即可，领域层不感知 FastAPI。
 """
 
-from amo_data.domains import banking, company, healthcare, ids, market, relationship
+from . import banking, company, healthcare, ids, market, relationship
 
 #: 领域注册表：域名 → 模块。跨域路由/授权按这里取 scope 前缀。
 DOMAIN_REGISTRY = {

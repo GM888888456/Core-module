@@ -269,7 +269,9 @@ class ProviderRouter:
         """返回 (provider, reason)。getter(provider_id) 是异步取 provider 的函数。"""
         self._calls[kind] = self._calls.get(kind, 0) + 1
         tried = []
-        for pid in self.candidates(plugin, kind):
+        # 修复（2026-12-08，Agent001 钉桩）：candidates 只收 kind（原式多传
+        # plugin 必 TypeError）；plugin 参数保留作宿主侧标识（legacy 签名）。
+        for pid in self.candidates(kind):
             if not self.healthy(pid):
                 tried.append("%s(近期失败已跳过)" % pid)
                 continue
