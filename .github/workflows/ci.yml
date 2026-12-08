@@ -1,0 +1,55 @@
+# NEXORA_Amo_Nucleus CI
+# 触发：push / PR 到 main。
+# 说明：tests/ 由平台侧逐步补齐；tests/ 为空时 pytest 返回 exit 5
+# （no tests collected），属正常状态——因此先 collect 计数，有用例才跑。
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install pytest
+        run: python -m pip install --upgrade pip pytest
+
+      - name: Import smoke test (src layout)
+        run: PYTHONPATH=src python -c "import nucleus; from nucleus import domains, terminal; print('import ok:', sorted(domains.DOMAIN_REGISTRY))"
+
+      - name: Count collected tests
+        id: count
+        run: |
+          set +e
+          PYTHONPATH=src python -m pytest tests/ -q --collect-only > /tmp/collect.txt 2>&1
+          rc=$?
+          set -e
+          cat /tmp/collect.txt
+          if [ "$rc" -eq 5 ]; then
+            # 空 tests/：pytest exit 5，无错误，正常状态
+            echo "count=0" >> "$GITHUB_OUTPUT"
+          elif [ "$rc" -ne 0 ]; then
+            echo "测试收集失败（exit $rc）" >&2
+            exit "$rc"
+          else
+            count=$(grep -cE '^[^ ]+::' /tmp/collect.txt || true)
+            echo "count=$count" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run tests
+        if: steps.count.outputs.count != '0'
+        run: PYTHONPATH=src python -m pytest tests/ -q
+
+      - name: Note when no tests yet
+        if: steps.count.outputs.count == '0'
+        run: echo "tests/ 尚无测试用例（pytest exit 5），跳过执行；收集阶段无错误即视为通过。"

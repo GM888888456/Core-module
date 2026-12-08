@@ -1,0 +1,39 @@
+# NEXORA_Amo_Nucleus —— 打包与工具配置
+# 布局：src layout（包根目录 src/，导入名 nucleus）。
+# 运行约束：Python 3.10+；domains/terminal 为纯标准库实现，
+# 无强制第三方运行时依赖；pytest 仅在 dev extra 中。
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nexora-amo-nucleus"
+version = "0.1.0"
+description = "NEXORA 五模块融合核心（源码框架）：domains 领域逻辑 / terminal 认知运行时 / fusion 融合层契约"
+readme = "README.md"
+requires-python = ">=3.10"
+# 纯标准库：无强制第三方依赖
+dependencies = []
+
+# Trove classifiers：仅声明已验证的版本（本机实测 3.10）；
+# 后续 CI 覆盖 3.11/3.12/3.13 后可扩充，license 字段待项目定夺后补充。
+classifiers = [
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Operating System :: OS Independent",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+# 测试放在 tests/（当前由平台侧逐步补齐）。
+# 注意：本仓库锁定 pytest 6.x 环境时 pytest 没有内置 pythonpath ini 选项，
+# 因此 src layout 的导入路径用环境变量提供，而不是 ini 配置：
+#     PYTHONPATH=src python3 -m pytest tests/ -q
+# tests/ 为空时 pytest 返回 exit code 5（no tests collected），属正常情况。
+testpaths = ["tests"]

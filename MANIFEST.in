@@ -1,0 +1,12 @@
+# NEXORA_Amo_Nucleus sdist 补充清单。
+# 说明：
+# - 包代码（src/nucleus/**.py）与 README.md 由 setuptools 自动收集
+#   （[tool.setuptools.packages.find] + [project] readme 字段），无需在此重复；
+# - docs/ 三份文档（usage/architecture/modules）随 sdist 分发，
+#   使「从 sdist 安装/查阅文档」的下游用户可见；
+# - .github/（CI 配置）与安装无关，刻意不入 sdist；
+# - __pycache__/*.pyc 由构建机制天然排除，无需 global-exclude。
+# - tests/：setuptools 默认只自动收录 test_*.py（漏 conftest.py，
+#   会导致「从 sdist 跑测试」缺 fixture），故显式全量收录 *.py。
+recursive-include docs *.md
+recursive-include tests *.py
