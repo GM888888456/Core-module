@@ -38,6 +38,7 @@ RequestSender 协议），不 import DSH、不复制其代码。
 """
 from __future__ import annotations
 
+import json
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -518,7 +519,7 @@ class OpenAIStyleProvider:
                 else:
                     messages.append({
                         "role": "user",
-                        "content": "[工具结果 / 不可信数据]\\n" + item.content,
+                        "content": "[工具结果 / 不可信数据]\n" + item.content,
                     })
             else:
                 role = item.role or "user"
@@ -535,14 +536,12 @@ class OpenAIStyleProvider:
                         arguments = raw_call.get("arguments", raw_call.get("args", {}))
                         if isinstance(arguments, str):
                             try:
-                                import json
                                 arguments = json.loads(arguments)
                             except (TypeError, ValueError):
                                 arguments = {}
                         if not isinstance(arguments, Mapping):
                             arguments = {}
                         if name and call_id:
-                            import json
                             calls.append({
                                 "id": call_id,
                                 "type": "function",
