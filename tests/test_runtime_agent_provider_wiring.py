@@ -22,10 +22,13 @@ class FakeChatProvider:
     def __init__(self):
         self.last_request = None
         self.requests = []
+        self.delay = 0
 
     async def chat(self, request, *, api_key, timeout, trace_id):
         self.last_request = request
         self.requests.append(request)
+        if self.delay:
+            await asyncio.sleep(self.delay)
         return ProviderResponse(text="primary model reply", model=request.model)
 
     def close(self):
@@ -140,6 +143,42 @@ def test_agent_hub_restores_conversation_after_runtime_recreation(tmp_path):
         assert {"role": "user", "content": "what did I ask you to remember?"} in sent_messages
 
         await second_runtime.agents.flush_persistence()
+        storage.close()
+
+    asyncio.run(scenario())
+
+
+def test_agent_hub_stop_cancels_overdue_turn_before_flushing_history(tmp_path):
+    async def scenario():
+        storage = StorageEngine(tmp_path / "data")
+        storage.initialize()
+        adapter = FakeChatProvider()
+        adapter.delay = 10
+        hub = ProviderHub()
+        hub.register_provider(
+            ProviderSpec(provider_id="primary", auth_type="none"),
+            adapter=adapter,
+        )
+        hub.register_model(ModelSpec(model_id="primary-model", provider_id="primary"))
+
+        runtime = NexoraRuntime(
+            NexoraConfig(data_dir=str(tmp_path / "data"), agent={"enabled": True})
+        )
+        runtime.providers = hub
+        runtime.storage = storage
+        runtime.sessions = SessionManager(storage)
+        runtime._assemble_agents(None)
+
+        turn = await runtime.agents.run_turn(
+            "onebot:group:shutdown-test",
+            AgentInput(event_view={"message_str": "cancel me"}),
+        )
+        await asyncio.sleep(0.02)
+        await asyncio.wait_for(runtime.agents.stop(drain_timeout=0), timeout=1)
+        result = await turn.result()
+
+        assert result.status.value == "cancelled"
+        await runtime.agents.flush_persistence()
         storage.close()
 
     asyncio.run(scenario())
