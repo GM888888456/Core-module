@@ -522,8 +522,9 @@ class OpenAIStyleProvider:
                     })
             else:
                 role = item.role or "user"
-                message: Dict[str, Any] = {"role": role, "content": item.content}
                 metadata = item.metadata or {}
+                message_content = "" if metadata.get("tool_calls_only") else item.content
+                message: Dict[str, Any] = {"role": role, "content": message_content}
                 if role == "assistant" and isinstance(metadata.get("tool_calls"), list):
                     calls = []
                     for raw_call in metadata.get("tool_calls", ()):
