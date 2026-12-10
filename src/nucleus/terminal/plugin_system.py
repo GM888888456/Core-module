@@ -889,11 +889,21 @@ class PluginHost:
         available = {p.manifest.plugin_id: p.manifest.version for p in self._plugins.values()
                      if p.state in (PluginState.INSTALLED.value, PluginState.ENABLED.value)}
         for dep_id, dep_ver in info.manifest.dependencies.items():
-            if dep_id in available:
-                ok, why = dependency_satisfied(dep_ver, {dep_id: available[dep_id]})
-                if not ok:
-                    raise PluginError(f"dependency not satisfied at enable: {dep_id} {dep_ver} ({why})",
-                                      module="plugin", details={"plugin_id": plugin_id})
+            if dep_id not in available:
+                # manifest.dependencies 表示必需依赖；安装阶段允许先发现/安装，
+                # 但启用阶段必须全部满足，不能静默跳过缺失依赖。
+                raise PluginError(
+                    f"required dependency is not installed: {dep_id} ({dep_ver})",
+                    module="plugin",
+                    details={"plugin_id": plugin_id, "dependency": dep_id,
+                             "required_version": dep_ver},
+                    suggestions=["先发现并安装依赖插件，再启用当前插件"],
+                )
+            ok, why = dependency_satisfied(dep_ver, {dep_id: available[dep_id]})
+            if not ok:
+                raise PluginError(f"dependency not satisfied at enable: {dep_id} {dep_ver} ({why})",
+                                  module="plugin", details={"plugin_id": plugin_id,
+                                                            "dependency": dep_id})
         if info.module is None:
             info.module = self._import_entry(info)
         ctx = PluginContext(self, info.manifest, logger=self._scoped_logger(info.manifest))
