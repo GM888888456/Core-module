@@ -435,6 +435,14 @@ class AgentSession:
 
     # -- 历史/等待/关闭 -------------------------------------------------------------
 
+    def restore_history(self, entries: List[Mapping[str, Any]]) -> None:
+        """恢复持久化的已完成 turn；仅允许在空闲且尚无历史的会话调用。"""
+        if self._closed or self._state != SessionState.IDLE or self._tasks:
+            raise RuntimeError("cannot restore history into an active/closed session")
+        if self._history:
+            return
+        self._history = [dict(entry) for entry in entries if isinstance(entry, Mapping)]
+
     async def history(self) -> List[Dict[str, Any]]:
         """只读快照（浅拷贝列表；条目本身不深拷，首版约定）。"""
         return list(self._history)
