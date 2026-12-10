@@ -752,16 +752,24 @@ class NexoraRuntime:
                     has_tool_calls = role == "assistant" and isinstance(tool_calls, list) and bool(tool_calls)
                     if role not in ("user", "assistant") or (not content.strip() and not has_tool_calls):
                         continue
+                    # ContextItem 需要可去重/计预算的非空内容；纯 tool-call
+                    # assistant 消息用内部 JSON 指纹占位，Provider 渲染时还原为空文本。
+                    context_content = content
+                    if has_tool_calls and not content.strip():
+                        context_content = json.dumps(
+                            tool_calls, ensure_ascii=False, sort_keys=True
+                        )
                     message_source.add_message(ContextItem(
                         lane="recent_messages",
                         source_id="agent-message:%s:%d" % (session_id or "ephemeral", index),
                         source_kind="RAW_MESSAGE",
-                        content=content,
+                        content=context_content,
                         role=role,
                         occurred_at=datetime.fromtimestamp(index + 1, timezone.utc),
                         metadata={
                             "session_id": session_id,
-                            **({"tool_calls": tool_calls} if has_tool_calls else {}),
+                            **({"tool_calls": tool_calls, "tool_calls_only": not content.strip()}
+                               if has_tool_calls else {}),
                         },
                     ))
                     if role == "user":
