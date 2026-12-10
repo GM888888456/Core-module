@@ -596,7 +596,7 @@ class NexoraRuntime:
                 # 每次模型请求创建独立的 ContextEngine/source，避免并发会话共享可变上下文。
                 from .context_engine import (
                     ContextEngine, ContextItem, ContextRequest,
-                    InMemoryMessageSource, InMemoryToolSource,
+                    InMemoryManifestStore, InMemoryMessageSource, InMemoryToolSource,
                     LANE_TOOL_RESULTS,
                 )
 
@@ -649,7 +649,10 @@ class NexoraRuntime:
                 engine = ContextEngine(
                     message_source=message_source,
                     tool_source=tool_source,
-                    manifest_store=_StorageContextManifestStore(self.storage),
+                    manifest_store=(
+                        _StorageContextManifestStore(self.storage)
+                        if self.storage is not None else InMemoryManifestStore()
+                    ),
                 )
                 built = await engine.build(ContextRequest(
                     message=latest_user,
