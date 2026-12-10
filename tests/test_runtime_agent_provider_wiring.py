@@ -13,7 +13,7 @@ from nucleus.terminal.provider_hub import (
 from nucleus.terminal.runtime import NexoraConfig, NexoraRuntime
 from nucleus.terminal.session import SessionManager
 from nucleus.terminal.storage import StorageEngine
-from nucleus.terminal.tool_registry import ToolRegistry
+from nucleus.terminal.tool_registry import ToolRegistry, ToolSpec
 
 
 class FakeChatProvider:
@@ -153,6 +153,103 @@ def test_agent_hub_restores_conversation_after_runtime_recreation(tmp_path):
         )
         assert "what did I ask you to remember?" in latest_manifest["entries_json"]
         assert "allocation" in latest_manifest["token_budget_json"]
+
+        await second_runtime.agents.flush_persistence()
+        storage.close()
+
+    asyncio.run(scenario())
+
+
+def test_agent_hub_persists_tool_protocol_for_restart_recovery(tmp_path):
+    async def scenario():
+        storage = StorageEngine(tmp_path / "data")
+        storage.initialize()
+
+        class FirstToolProvider(FakeChatProvider):
+            def __init__(self):
+                super().__init__()
+                self.calls = 0
+
+            async def chat(self, request, *, api_key, timeout, trace_id):
+                self.requests.append(request)
+                self.last_request = request
+                self.calls += 1
+                if self.calls == 1:
+                    return ProviderResponse(
+                        text="",
+                        model=request.model,
+                        tool_calls=[{
+                            "id": "persist-call-1",
+                            "type": "function",
+                            "function": {
+                                "name": "weather",
+                                "arguments": {"city": "Tokyo"},
+                            },
+                        }],
+                    )
+                return ProviderResponse(text="Tokyo weather is sunny.", model=request.model)
+
+        first_adapter = FirstToolProvider()
+        first_hub = ProviderHub()
+        first_hub.register_provider(
+            ProviderSpec(provider_id="primary", auth_type="none"),
+            adapter=first_adapter,
+        )
+        first_hub.register_model(ModelSpec(model_id="primary-model", provider_id="primary"))
+        first_runtime = NexoraRuntime(
+            NexoraConfig(data_dir=str(tmp_path / "data"), agent={"enabled": True})
+        )
+        first_runtime.providers = first_hub
+        first_runtime.storage = storage
+        first_runtime.sessions = SessionManager(storage)
+        first_runtime._assemble_agents(None)
+
+        async def weather(event_view=None, city=""):
+            return "晴，25度（%s）" % city
+
+        first_runtime.agents.tools.register(ToolSpec(
+            name="weather", description="weather", parameters={"city": "city"},
+            handler=weather,
+        ))
+        first_turn = await first_runtime.agents.run_turn(
+            "onebot:group:tool-restart",
+            AgentInput(event_view={"message_str": "查东京天气"}),
+        )
+        first_result = await first_turn.result()
+        assert first_result.status.value == "completed"
+        await first_runtime.agents.flush_persistence()
+
+        second_adapter = FakeChatProvider()
+        second_hub = ProviderHub()
+        second_hub.register_provider(
+            ProviderSpec(provider_id="primary", auth_type="none"),
+            adapter=second_adapter,
+        )
+        second_hub.register_model(ModelSpec(model_id="primary-model", provider_id="primary"))
+        second_runtime = NexoraRuntime(
+            NexoraConfig(data_dir=str(tmp_path / "data"), agent={"enabled": True})
+        )
+        second_runtime.providers = second_hub
+        second_runtime.storage = storage
+        second_runtime.sessions = SessionManager(storage)
+        second_runtime._assemble_agents(None)
+        second_turn = await second_runtime.agents.run_turn(
+            "onebot:group:tool-restart",
+            AgentInput(event_view={"message_str": "刚才查天气时用了什么工具？"}),
+        )
+        await second_turn.result()
+
+        messages = second_adapter.last_request.messages
+        assistant = next(
+            item for item in messages
+            if item.get("role") == "assistant" and item.get("tool_calls")
+        )
+        assert assistant["tool_calls"][0]["id"] == "persist-call-1"
+        assert assistant["tool_calls"][0]["function"]["name"] == "weather"
+        tool = next(item for item in messages if item.get("role") == "tool")
+        assert tool["tool_call_id"] == "persist-call-1"
+        assert tool["name"] == "weather"
+        assert "Tokyo" in tool["content"]
 
         await second_runtime.agents.flush_persistence()
         storage.close()
