@@ -492,6 +492,49 @@ class TestNexoraAgentRuntime:
         assert result.content[0]["text"] == "深圳晴。"
         assert llm_calls == 2   # 第 1 步要工具、第 2 步收尾
 
+    def test_tool_protocol_history_survives_following_turn(self, run_async):
+        async def scenario():
+            seen = []
+            call_count = {"value": 0}
+
+            class FakeProvider:
+                async def agent_chat(self, messages, tools=None):
+                    call_count["value"] += 1
+                    if call_count["value"] == 1:
+                        return {"content": "", "tool_calls": [{
+                            "name": "weather",
+                            "arguments": {"city": "Tokyo"},
+                            "id": "history-call-1",
+                        }]}
+                    if call_count["value"] == 2:
+                        return {"content": "东京晴。"}
+                    seen.extend(dict(message) for message in messages)
+                    return {"content": "已保留上轮工具记录。"}
+
+            config = SimpleNamespace(get_str=lambda key, default="": {
+                "aux_provider_chat": "p-main"}.get(key, default))
+            router = ProviderRouter(config)
+            rt = NexoraAgentRuntime(
+                router=router, tools=_registry(),
+                provider_getter=lambda pid: FakeProvider() if pid == "p-main" else None)
+            session = await rt.open_session("umo-history", options={"agent": "default"})
+            first = await session.run_turn(AgentInput(event_view={"message_str": "查东京天气"}))
+            first_result = await first.result()
+            assert first_result.status == TurnStatus.COMPLETED
+            second = await session.run_turn(AgentInput(event_view={"message_str": "刚才调用了什么工具？"}))
+            second_result = await second.result()
+            await rt.close()
+            return second_result, seen
+
+        result, seen = run_async(scenario())
+        assert result.status == TurnStatus.COMPLETED
+        assistant = next(m for m in seen if m.get("role") == "assistant" and m.get("tool_calls"))
+        assert assistant["tool_calls"][0]["id"] == "history-call-1"
+        tool = next(m for m in seen if m.get("role") == "tool")
+        assert tool["tool_call_id"] == "history-call-1"
+        assert tool["name"] == "weather"
+        assert "东京" in tool["content"]
+
     def test_execute_turn_without_model_channel_fails_gracefully(self, run_async):
         """无 llm_call/router/ provider → turn FAILED（provider_unavailable），不炸。"""
         async def scenario():
