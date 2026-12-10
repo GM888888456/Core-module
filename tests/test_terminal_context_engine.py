@@ -76,6 +76,41 @@ class TestBuildContext:
         assert manifest.budget_usage["estimated_tokens"] == manifest.token_estimate
         assert result.latency_ms >= 0
 
+    def test_build_keeps_empty_assistant_tool_call_as_protocol_message(self, run_async):
+        messages = ce.InMemoryMessageSource()
+        messages.add_message(ce.ContextItem(
+            lane=ce.LANE_RECENT_MESSAGES,
+            source_id="assistant-tool-call",
+            source_kind="RAW_MESSAGE",
+            content="",
+            role="assistant",
+            occurred_at=NOW - timedelta(minutes=1),
+            metadata={"tool_calls": [{
+                "id": "call-build-1",
+                "name": "weather",
+                "arguments": {"city": "Tokyo"},
+            }]},
+        ))
+        messages.add_message(ce.ContextItem(
+            lane=ce.LANE_RECENT_MESSAGES,
+            source_id="tool-result",
+            source_kind="TOOL_RESULT",
+            content="晴，25度",
+            role="tool",
+            occurred_at=NOW,
+            metadata={"tool_call_id": "call-build-1", "name": "weather"},
+        ))
+        result = run_async(_engine(message_source=messages).build(
+            ce.ContextRequest(message="继续", session_id="s1")))
+        assistant = next(
+            item for item in result.payload
+            if item.get("role") == "assistant" and item.get("tool_calls")
+        )
+        assert assistant["content"] == ""
+        assert assistant["tool_calls"][0]["id"] == "call-build-1"
+        tool = next(item for item in result.payload if item.get("role") == "tool")
+        assert tool["tool_call_id"] == "call-build-1"
+
     def test_recent_window_follows_task_type(self, run_async):
         msgs = ce.InMemoryMessageSource()
         for i in range(15):
