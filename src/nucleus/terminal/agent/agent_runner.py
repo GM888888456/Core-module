@@ -196,6 +196,17 @@ class ToolLoopAgentRunner:
         self._usage = {}
         if self.spec.instructions:
             self._messages.append({"role": "system", "content": self.spec.instructions})
+        # 会话历史由 NexoraAgentSession 提供；保留系统指令在最前，并只接受
+        # role/content 字符串，避免把宿主内部字段或不可信对象透传给模型。
+        prior = kwargs.get("history")
+        if isinstance(prior, list):
+            for item in prior:
+                if not isinstance(item, Mapping):
+                    continue
+                role = str(item.get("role") or "")
+                content = item.get("content")
+                if role in ("user", "assistant") and isinstance(content, str) and content:
+                    self._messages.append({"role": role, "content": content})
         text = str(self._event_view.get("message_str") or self._event_view.get("text") or "")
         if text:
             self._messages.append({"role": "user", "content": text})
