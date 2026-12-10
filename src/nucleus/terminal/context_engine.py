@@ -485,10 +485,22 @@ class OpenAIStyleProvider:
     ) -> List[Dict[str, Any]]:
         system_parts: List[str] = []
         messages: List[Dict[str, Any]] = []
+        # 预算排序按优先级（新消息优先），但发给模型必须恢复时间正序；
+        # 否则会把最新一句放在最前，导致模型误读对话因果。
+        conversation_items = [
+            (index, item) for index, item in enumerate(items)
+            if item.lane not in self._SYSTEM_LANES
+        ]
+        conversation_items.sort(key=lambda pair: (
+            pair[1].occurred_at.timestamp() if pair[1].occurred_at is not None
+            else float("inf"),
+            pair[0],
+        ))
         for item in items:
             if item.lane in self._SYSTEM_LANES:
                 system_parts.append(item.content)
-            elif item.lane == LANE_TOOL_RESULTS:
+        for _index, item in conversation_items:
+            if item.lane == LANE_TOOL_RESULTS:
                 # 工具输出属于不可信外部数据，绝不能拼进 system 指令。
                 messages.append({
                     "role": "user",
