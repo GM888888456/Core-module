@@ -270,11 +270,15 @@ class AgentHub:
             if message.role == "user":
                 pending_user = message.content
             elif message.role == "assistant" and pending_user:
+                metadata = dict(message.metadata or {})
                 restored.append({
                     "status": TurnStatus.COMPLETED.value,
                     "input": {"message_str": pending_user},
                     "content": [{"kind": "text", "text": message.content}],
                     "usage": message.token_usage.to_dict(),
+                    "metadata": {
+                        "agent_messages": metadata.get("agent_messages", []),
+                    },
                     "ts": message.created_at,
                 })
                 pending_user = ""
@@ -313,7 +317,10 @@ class AgentHub:
                         content=answer,
                         source="model_output",
                         model_processed=True,
-                        metadata={"umo": umo, "agent": agent_name, "turn_id": turn.id},
+                        metadata={
+                            "umo": umo, "agent": agent_name, "turn_id": turn.id,
+                            "agent_messages": result.metadata.get("agent_messages", []),
+                        },
                     ))
 
     async def flush_persistence(self) -> None:
