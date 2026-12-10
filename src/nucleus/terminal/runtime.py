@@ -47,7 +47,7 @@ from .observability import (
     Tracer,
 )
 from .plugin_system import PluginHost
-from .provider_hub import InMemorySecretStore, ModelSpec, ProviderHub, ProviderSpec, SecretStore
+from .provider_hub import ChatRequest, InMemorySecretStore, ModelSpec, ProviderHub, ProviderSpec, SecretStore
 from .scheduler import BackgroundAdapter, TaskScheduler
 from .session import SessionManager
 from .storage import StorageEngine
@@ -242,6 +242,35 @@ class StartupFailure:
 # ---------------------------------------------------------------------------
 # NexoraRuntime
 # ---------------------------------------------------------------------------
+
+
+class _ProviderHubAgentAdapter:
+    """把 ProviderHub 适配为 AgentRunner 所需的 chat(messages, tools) 接口。"""
+
+    def __init__(self, hub: ProviderHub, model_id: str) -> None:
+        self._hub = hub
+        self._model_id = model_id
+
+    async def chat(self, *, messages: List[Dict[str, Any]],
+                   tools: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+        response = await self._hub.complete(ChatRequest(
+            messages=list(messages),
+            model=self._model_id,
+            tools=tools,
+        ))
+        usage = response.usage
+        return {
+            "content": response.text,
+            "tool_calls": list(response.tool_calls or []),
+            "finish_reason": response.finish_reason,
+            "usage": {
+                "prompt_tokens": usage.prompt_tokens,
+                "completion_tokens": usage.completion_tokens,
+                "total_tokens": usage.total_tokens,
+                "cached_tokens": usage.cached_tokens,
+                "model": usage.model,
+            },
+        }
 
 
 class NexoraRuntime:
@@ -507,10 +536,23 @@ class NexoraRuntime:
 
             tools = ToolRegistry()
             register_default_tools(tools)  # 动作库指引等默认工具（与 tool_registry 同口径）
+            def provider_getter(provider_id: str):
+                # AgentRunner 的辅助路由按 provider_id 取适配器；空 ID 表示
+                # ProviderRouter 未配置 aux_provider_chat，应回退主模型。
+                if self.providers is None:
+                    return None
+                candidates = self.providers.models_for("text_generation")
+                if provider_id:
+                    candidates = [m for m in candidates if m.provider_id == provider_id]
+                if not candidates:
+                    return None
+                return _ProviderHubAgentAdapter(self.providers, candidates[0].model_id)
+
             hub = AgentHub(
                 tools=tools,
                 events=self.events,
                 router=ProviderRouter(self.config),
+                provider_getter=provider_getter,
                 policy=BehaviorPolicy(),
                 agent_config=agent_cfg,
             )
