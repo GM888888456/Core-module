@@ -171,7 +171,7 @@ def test_context_engine_loads_persisted_summaries_and_retrieves_old_messages(tmp
         SessionManager(storage).create_session(
             session_id=session_id, owner_id="user-1", title="context integration"
         )
-        storage.append_message(Message(
+        SessionManager(storage).append_message(Message(
             session_id=session_id,
             role="user",
             content="remember this after restart",
