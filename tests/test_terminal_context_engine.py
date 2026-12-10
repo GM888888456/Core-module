@@ -270,7 +270,7 @@ class TestProviderAndEstimator:
                 source_kind="RAW_MESSAGE",
                 content='{"name":"weather"}',
                 role="assistant",
-                metadata={"tool_calls": [{
+                metadata={"tool_calls_only": True, "tool_calls": [{
                     "id": "call-orphan",
                     "name": "weather",
                     "arguments": {"city": "Tokyo"},
