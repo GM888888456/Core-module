@@ -245,6 +245,122 @@ class StartupFailure:
 # ---------------------------------------------------------------------------
 
 
+class _StorageSummaryStore:
+    """StorageEngine.summaries 的只读版本链适配器。"""
+
+    def __init__(self, storage: StorageEngine) -> None:
+        self._storage = storage
+
+    async def active_summaries(self, session_id: str) -> List[Any]:
+        from .summary_versions import SummaryRecord
+
+        rows = self._storage.query_all(
+            "SELECT s.* FROM summaries s "
+            "WHERE s.session_id = ? AND NOT EXISTS ("
+            "SELECT 1 FROM summaries newer "
+            "WHERE newer.supersedes_summary_id = s.summary_id"
+            ") ORDER BY s.summary_version DESC, s.updated_at DESC",
+            (session_id,),
+        )
+        records = []
+        for row in rows:
+            try:
+                source_ids = json.loads(row.get("source_message_ids_json") or "[]")
+                coverage = json.loads(row.get("coverage_json") or "{}")
+            except (TypeError, json.JSONDecodeError):
+                source_ids, coverage = [], {}
+            records.append(SummaryRecord(
+                id=str(row["summary_id"]),
+                session_id=str(row["session_id"]),
+                summary_text=str(row.get("summary_text") or ""),
+                source_message_ids=tuple(str(value) for value in source_ids if value),
+                source_count=len(source_ids) if isinstance(source_ids, list) else 0,
+                generated_by=str(row.get("model") or ""),
+                generator_kind="MODEL",
+                summary_version=int(row.get("summary_version") or 1),
+                confidence=row.get("confidence"),
+                coverage=coverage if isinstance(coverage, dict) else {},
+                supersedes_summary_id=row.get("supersedes_summary_id") or None,
+                created_at=datetime.fromtimestamp(float(row.get("created_at") or 0), timezone.utc),
+                updated_at=datetime.fromtimestamp(float(row.get("updated_at") or 0), timezone.utc),
+            ))
+        return records
+
+
+class _StorageRetrievalStore:
+    """SQLite 消息检索适配器：FTS/LIKE + 时间路；向量/实体路明确返回空。"""
+
+    def __init__(self, storage: StorageEngine) -> None:
+        self._storage = storage
+
+    @staticmethod
+    def _hit(row: Dict[str, Any]) -> Any:
+        from .retrieval_engine import RetrievalHit
+
+        return RetrievalHit(
+            id=str(row.get("message_id") or ""),
+            source_kind="RAW_MESSAGE",
+            source_table="messages",
+            source_id=str(row.get("message_id") or ""),
+            title=str(row.get("role") or "message"),
+            body=str(row.get("content") or ""),
+            occurred_at=datetime.fromtimestamp(float(row.get("created_at") or 0), timezone.utc),
+            verification="OBSERVED",
+            visibility="PRIVATE",
+            metadata={
+                "conversation_id": str(row.get("session_id") or ""),
+                "user_id": str(row.get("sender_id") or ""),
+                "role": str(row.get("role") or ""),
+            },
+        )
+
+    async def fts_search(self, query: Any, *, limit: int) -> List[Any]:
+        text = str(query.text or "").strip()
+        if not text:
+            return []
+        matches = self._storage.fts_search(
+            text, session_id=query.conversation_id or None, limit=limit
+        )
+        hits = []
+        for match in matches:
+            row = self._storage.query_one(
+                "SELECT message_id, session_id, role, sender_id, content, created_at "
+                "FROM messages WHERE message_id = ?",
+                (match.get("message_id"),),
+            )
+            if row is not None:
+                hits.append(self._hit(row))
+        return hits
+
+    async def vector_search(self, query: Any, *, limit: int) -> List[Any]:
+        # 当前 SQLite schema 未配置 embedding 列/向量索引，不伪装成向量召回。
+        return []
+
+    async def entity_search(self, query: Any, *, limit: int) -> List[Any]:
+        # 当前核心 schema 未配置实体关系表，等待独立实体存储适配器。
+        return []
+
+    async def time_search(self, query: Any, *, limit: int) -> List[Any]:
+        if not query.conversation_id:
+            return []
+        clauses = ["session_id = ?"]
+        params: List[Any] = [query.conversation_id]
+        if query.time_from is not None:
+            clauses.append("created_at >= ?")
+            params.append(query.time_from.timestamp())
+        if query.time_to is not None:
+            clauses.append("created_at <= ?")
+            params.append(query.time_to.timestamp())
+        params.append(int(limit))
+        rows = self._storage.query_all(
+            "SELECT message_id, session_id, role, sender_id, content, created_at "
+            "FROM messages WHERE " + " AND ".join(clauses) +
+            " ORDER BY created_at DESC, sequence_number DESC LIMIT ?",
+            params,
+        )
+        return [self._hit(row) for row in rows]
+
+
 class _StorageContextManifestStore:
     """把 ContextEngine 的可解释清单持久化到 StorageEngine.context_manifests。"""
 
@@ -646,13 +762,22 @@ class NexoraRuntime:
                     or model_cfg.get("model_id")
                     or "default"
                 )
+                retrieval_engine = None
+                summary_store = None
+                manifest_store = InMemoryManifestStore()
+                if self.storage is not None:
+                    from .retrieval_engine import NexoraRetrievalEngine
+                    retrieval_engine = NexoraRetrievalEngine(
+                        _StorageRetrievalStore(self.storage)
+                    )
+                    summary_store = _StorageSummaryStore(self.storage)
+                    manifest_store = _StorageContextManifestStore(self.storage)
                 engine = ContextEngine(
                     message_source=message_source,
                     tool_source=tool_source,
-                    manifest_store=(
-                        _StorageContextManifestStore(self.storage)
-                        if self.storage is not None else InMemoryManifestStore()
-                    ),
+                    retrieval_engine=retrieval_engine,
+                    summary_store=summary_store,
+                    manifest_store=manifest_store,
                 )
                 built = await engine.build(ContextRequest(
                     message=latest_user,
