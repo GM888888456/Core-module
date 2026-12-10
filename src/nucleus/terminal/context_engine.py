@@ -502,11 +502,24 @@ class OpenAIStyleProvider:
                 system_parts.append(item.content)
         for _index, item in conversation_items:
             if item.lane == LANE_TOOL_RESULTS:
-                # 工具输出属于不可信外部数据，绝不能拼进 system 指令。
-                messages.append({
-                    "role": "user",
-                    "content": "[工具结果 / 不可信数据]\n" + item.content,
-                })
+                # 有 call_id 的结果必须与 assistant.tool_calls 配对；无关联的
+                # 外部工具资料仍按不可信 user 数据处理，绝不混入 system。
+                call_id = (item.metadata or {}).get("tool_call_id")
+                if isinstance(call_id, str) and call_id:
+                    message = {
+                        "role": "tool",
+                        "tool_call_id": call_id,
+                        "content": item.content,
+                    }
+                    name = (item.metadata or {}).get("name")
+                    if isinstance(name, str) and name:
+                        message["name"] = name
+                    messages.append(message)
+                else:
+                    messages.append({
+                        "role": "user",
+                        "content": "[工具结果 / 不可信数据]\\n" + item.content,
+                    })
             else:
                 role = item.role or "user"
                 message: Dict[str, Any] = {"role": role, "content": item.content}
@@ -792,7 +805,11 @@ class ContextEngine:
         omitted: List[OmittedItem] = []
         for item in items:
             content = str(item.content or "").strip()
-            if not content:
+            if not content and not (
+                item.role == "assistant"
+                and isinstance((item.metadata or {}).get("tool_calls"), list)
+                and bool((item.metadata or {}).get("tool_calls"))
+            ):
                 omitted.append(
                     OmittedItem(item.lane, item.source_id, "", "invalid_empty_content")
                 )
