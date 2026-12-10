@@ -162,6 +162,7 @@ class ContextItem:
             "priority": self.priority,
             "reason": self.reason,
             "occurred_at": self.occurred_at.isoformat() if self.occurred_at else None,
+            "metadata": dict(self.metadata),
         }
 
 
@@ -508,7 +509,44 @@ class OpenAIStyleProvider:
                 })
             else:
                 role = item.role or "user"
-                messages.append({"role": role, "content": item.content})
+                message: Dict[str, Any] = {"role": role, "content": item.content}
+                metadata = item.metadata or {}
+                if role == "assistant" and isinstance(metadata.get("tool_calls"), list):
+                    calls = []
+                    for raw_call in metadata.get("tool_calls", ()):
+                        if not isinstance(raw_call, Mapping):
+                            continue
+                        name = str(raw_call.get("name") or "")
+                        call_id = str(raw_call.get("id") or "")
+                        arguments = raw_call.get("arguments", raw_call.get("args", {}))
+                        if isinstance(arguments, str):
+                            try:
+                                import json
+                                arguments = json.loads(arguments)
+                            except (TypeError, ValueError):
+                                arguments = {}
+                        if not isinstance(arguments, Mapping):
+                            arguments = {}
+                        if name and call_id:
+                            import json
+                            calls.append({
+                                "id": call_id,
+                                "type": "function",
+                                "function": {
+                                    "name": name,
+                                    "arguments": json.dumps(dict(arguments), ensure_ascii=False),
+                                },
+                            })
+                    if calls:
+                        message["tool_calls"] = calls
+                if role == "tool":
+                    call_id = metadata.get("tool_call_id")
+                    name = metadata.get("name")
+                    if isinstance(call_id, str) and call_id:
+                        message["tool_call_id"] = call_id
+                    if isinstance(name, str) and name:
+                        message["name"] = name
+                messages.append(message)
         payload: List[Dict[str, Any]] = []
         if system_parts:
             payload.append({"role": "system", "content": "\n\n".join(system_parts)})
