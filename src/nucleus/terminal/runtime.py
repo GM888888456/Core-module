@@ -75,7 +75,8 @@ ALLOWED_TRANSITIONS: Dict[str, frozenset] = {
     RuntimeState.RUNNING.value: frozenset({RuntimeState.SHUTTING_DOWN.value, RuntimeState.FAILED.value}),
     RuntimeState.SHUTTING_DOWN.value: frozenset({RuntimeState.STOPPED.value, RuntimeState.FAILED.value}),
     RuntimeState.STOPPED.value: frozenset({RuntimeState.CONFIGURING.value}),  # 重启
-    RuntimeState.FAILED.value: frozenset({RuntimeState.CONFIGURING.value}),   # 修复后重启
+    # 启动失败后仍允许 stop() 清理已部分初始化的组件；清理完成后可重启。
+    RuntimeState.FAILED.value: frozenset({RuntimeState.CONFIGURING.value, RuntimeState.SHUTTING_DOWN.value}),
 }
 
 
