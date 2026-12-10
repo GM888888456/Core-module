@@ -571,7 +571,24 @@ class NexoraAgentSession(AgentSession):
             events=self._runtime._events, provider_getter=self._runtime._provider_getter,
             turn=turn)
         event_view = dict(turn.input.event_view or {}) if isinstance(turn.input.event_view, Mapping) else {}
-        await runner.reset(event_view)
+        # 同一会话的已完成轮次必须进入下一轮上下文；否则每次消息都像全新会话，
+        # Agent 虽能执行工具循环，却无法理解用户刚才说过什么。
+        prior_history: List[Dict[str, str]] = []
+        for entry in self._history:
+            if entry.get("status") != TurnStatus.COMPLETED.value:
+                continue
+            previous_input = entry.get("input") or {}
+            if isinstance(previous_input, Mapping):
+                previous_text = str(previous_input.get("message_str")
+                                     or previous_input.get("text") or "")
+                if previous_text:
+                    prior_history.append({"role": "user", "content": previous_text})
+            for part in entry.get("content") or ():
+                if isinstance(part, Mapping) and part.get("kind") == "text":
+                    answer = str(part.get("text") or "")
+                    if answer:
+                        prior_history.append({"role": "assistant", "content": answer})
+        await runner.reset(event_view, history=prior_history)
         try:
             async for _chunk in runner.step_until_done():
                 pass
