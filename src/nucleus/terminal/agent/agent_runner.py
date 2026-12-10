@@ -342,8 +342,11 @@ class ToolLoopAgentRunner:
             return got
 
         provider, reason = await self.router.pick(None, "chat", getter)
+        if provider is None and self._provider_getter is not None:
+            # 未配置辅助 chat Provider（或辅助链不可用）时，回退宿主注入的主模型。
+            # ProviderRouter 的 reason 明确约定「走主模型」；不能把 None 当成终止错误。
+            provider = await getter("")
         if provider is None:
-            # AstrBot provider fallback 重试的首版简化：路由失败即显式报错
             raise RunnerError("no provider available: %s" % reason, kind="provider_unavailable")
         return self._normalize_response(await self._chat_with_provider(provider, messages, schemas))
 
