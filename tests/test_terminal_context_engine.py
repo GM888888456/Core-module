@@ -260,6 +260,33 @@ class TestProviderAndEstimator:
             },
         ]
 
+    def test_orphaned_tool_protocol_entries_are_removed_after_budget_selection(self):
+        provider = ce.OpenAIStyleProvider()
+        profile = provider.profile("openai", "gpt-x")
+        payload = provider.build_payload([
+            ce.ContextItem(
+                lane=ce.LANE_RECENT_MESSAGES,
+                source_id="orphan-call",
+                source_kind="RAW_MESSAGE",
+                content='{"name":"weather"}',
+                role="assistant",
+                metadata={"tool_calls": [{
+                    "id": "call-orphan",
+                    "name": "weather",
+                    "arguments": {"city": "Tokyo"},
+                }]},
+            ),
+            ce.ContextItem(
+                lane=ce.LANE_RECENT_MESSAGES,
+                source_id="orphan-result",
+                source_kind="TOOL_RESULT",
+                content="orphan result",
+                role="tool",
+                metadata={"tool_call_id": "missing-call", "name": "weather"},
+            ),
+        ], profile)
+        assert payload == []
+
     def test_tool_results_are_user_data_not_system_instructions(self):
         provider = ce.OpenAIStyleProvider()
         profile = provider.profile("openai", "gpt-x")
