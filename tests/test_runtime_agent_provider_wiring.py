@@ -1,5 +1,6 @@
 import asyncio
 
+from nucleus.terminal.agent.agent_runtime import AgentInput
 from nucleus.terminal.agent.agent_runner import ToolLoopAgentRunner
 from nucleus.terminal.agent.agent_spec import AgentSpec
 from nucleus.terminal.agent.agent_toolset import ToolSetAdapter
@@ -18,9 +19,11 @@ class FakeChatProvider:
 
     def __init__(self):
         self.last_request = None
+        self.requests = []
 
     async def chat(self, request, *, api_key, timeout, trace_id):
         self.last_request = request
+        self.requests.append(request)
         return ProviderResponse(text="primary model reply", model=request.model)
 
     def close(self):
@@ -60,5 +63,21 @@ def test_agent_hub_uses_provider_hub_primary_model_without_aux_route(tmp_path):
         assert runner.get_final_response()["content"] == "primary model reply"
         assert adapter.last_request is not None
         assert adapter.last_request.model == "primary-model"
+
+        # AgentHub 复用同一 UMO 会话；第二轮必须带上第一轮问答。
+        first = await runtime.agents.run_turn(
+            "onebot:group:123",
+            AgentInput(event_view={"message_str": "first question"}),
+        )
+        await first.result()
+        second = await runtime.agents.run_turn(
+            "onebot:group:123",
+            AgentInput(event_view={"message_str": "second question"}),
+        )
+        await second.result()
+        second_messages = adapter.requests[-1].messages
+        assert {"role": "user", "content": "first question"} in second_messages
+        assert {"role": "assistant", "content": "primary model reply"} in second_messages
+        assert {"role": "user", "content": "second question"} in second_messages
 
     asyncio.run(scenario())
