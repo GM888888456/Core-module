@@ -738,6 +738,7 @@ class NexoraRuntime:
                             source_kind="TOOL_RESULT",
                             content="工具 %s 返回：%s" % (tool_name, content),
                             role="user",
+                            occurred_at=datetime.fromtimestamp(index + 1, timezone.utc),
                             metadata={"session_id": session_id, "untrusted": True},
                         ))
                         continue
