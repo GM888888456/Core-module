@@ -459,7 +459,6 @@ class OpenAIStyleProvider:
             LANE_SUMMARIES,
             LANE_TOPIC_HISTORY,
             LANE_USER_FACTS,
-            LANE_TOOL_RESULTS,
             LANE_TRANSIENT,
             LANE_PROVIDER_FORMAT,
         }
@@ -489,6 +488,12 @@ class OpenAIStyleProvider:
         for item in items:
             if item.lane in self._SYSTEM_LANES:
                 system_parts.append(item.content)
+            elif item.lane == LANE_TOOL_RESULTS:
+                # 工具输出属于不可信外部数据，绝不能拼进 system 指令。
+                messages.append({
+                    "role": "user",
+                    "content": "[工具结果 / 不可信数据]\n" + item.content,
+                })
             else:
                 role = item.role or "user"
                 messages.append({"role": role, "content": item.content})
@@ -1014,12 +1019,6 @@ class ContextEngine:
                 retrieval.abstain.reason if retrieval is not None and retrieval.abstain else ""
             ),
         )
-        if self.manifest_store is not None:
-            try:
-                await self.manifest_store.save(manifest)
-            except Exception:
-                pass  # manifest 持久化失败不阻断请求
-
         # Send Request（钩子：宿主发送并回写用量；未注入 sender 则留待调用方）
         if self.request_sender is not None:
             try:
@@ -1038,6 +1037,12 @@ class ContextEngine:
             else None,
         )
         manifest.budget_usage = usage.to_dict()
+
+        if self.manifest_store is not None:
+            try:
+                await self.manifest_store.save(manifest)
+            except Exception:
+                pass  # manifest 持久化失败不阻断请求
 
         return ContextBuildResult(
             manifest=manifest,
