@@ -110,6 +110,7 @@ class ToolLoopAgentRunner:
         provider_getter: Optional[Callable[[str], Any]] = None,
         llm_call: Optional[Callable[..., Any]] = None,
         compressor: Optional[Callable[[List[Dict[str, Any]]], Any]] = None,
+        context_builder: Optional[Callable[[List[Dict[str, Any]]], Any]] = None,
         turn: Optional[AgentTurn] = None,
     ) -> None:
         self.spec = spec
@@ -121,6 +122,7 @@ class ToolLoopAgentRunner:
         self._provider_getter = provider_getter
         self._llm_call = llm_call
         self._compressor = compressor
+        self._context_builder = context_builder
         self.turn = turn
         self._messages: List[Dict[str, Any]] = []
         self._event_view: Dict[str, Any] = {}
@@ -227,8 +229,9 @@ class ToolLoopAgentRunner:
             self._transition(RunnerState.ERROR)
             raise err
 
-        # 压缩钩子（风险 §5.2 首版：按消息条数触发；llm_compress 委派注入的 compressor）
-        self._messages = await self._apply_compression(self._messages)
+        # ContextEngine 是正式上下文预算入口；仅在未装配时使用旧压缩兜底。
+        if self._context_builder is None:
+            self._messages = await self._apply_compression(self._messages)
 
         # steering：运行中追加的输入并入对话（AstrBot steering 中断同位）
         if self.turn is not None:
@@ -250,7 +253,16 @@ class ToolLoopAgentRunner:
         self._emit("request.started", "llm.request", step=self._steps,
                    messages=len(self._messages))
         try:
-            response = await self._call_llm(list(self._messages))
+            request_messages = list(self._messages)
+            if self._context_builder is not None:
+                built = self._context_builder(request_messages)
+                if asyncio.iscoroutine(built) or isinstance(built, asyncio.Future):
+                    built = await built
+                if not isinstance(built, list) or not built:
+                    raise RunnerError("ContextEngine returned an empty/invalid provider payload",
+                                      kind="context_build_failed")
+                request_messages = built
+            response = await self._call_llm(request_messages)
         except Exception as exc:  # noqa: BLE001
             kind = getattr(exc, "kind", "") or classify_error(exc)
             err = RunnerError(str(exc), kind=kind)
