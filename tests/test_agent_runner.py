@@ -328,6 +328,41 @@ class TestHooksAndSteer:
         assert any("顺便查上海" in (row or []) for row in seen[1:])
 
 
+class TestContextEngineBridge:
+    def test_context_builder_replaces_messages_on_every_llm_request(self, run_async):
+        async def scenario():
+            calls = []
+            async def build(messages):
+                calls.append([dict(item) for item in messages])
+                return [
+                    {"role": "system", "content": "budgeted system context"},
+                    {"role": "user", "content": "budgeted user context"},
+                ]
+
+            async def llm(messages, schemas):
+                assert messages[0]["content"] == "budgeted system context"
+                assert messages[1]["content"] == "budgeted user context"
+                if len(calls) == 1:
+                    return {"content": "", "tool_calls": [
+                        {"name": "weather", "arguments": {"city": "Tokyo"}, "id": "ctx-1"}]}
+                return {"content": "context engine used"}
+
+            runner = ToolLoopAgentRunner(
+                spec=AgentSpec(name="ctx", instructions="original instructions"),
+                tools=ToolSetAdapter(_registry()),
+                llm_call=llm,
+                context_builder=build,
+            )
+            await runner.reset({"message_str": "check context"})
+            async for _ in runner.step_until_done():
+                pass
+            return calls, runner.get_final_response()
+
+        calls, final = run_async(scenario())
+        assert len(calls) == 2
+        assert final["content"] == "context engine used"
+
+
 class TestCompression:
     def test_truncate_strategy(self, run_async):
         async def scenario():
