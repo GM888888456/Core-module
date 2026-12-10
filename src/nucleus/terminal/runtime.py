@@ -30,6 +30,7 @@ import os
 import time
 import uuid
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
@@ -242,6 +243,42 @@ class StartupFailure:
 # ---------------------------------------------------------------------------
 # NexoraRuntime
 # ---------------------------------------------------------------------------
+
+
+class _StorageContextManifestStore:
+    """把 ContextEngine 的可解释清单持久化到 StorageEngine.context_manifests。"""
+
+    def __init__(self, storage: StorageEngine) -> None:
+        self._storage = storage
+
+    async def save(self, manifest: Any) -> str:
+        included = [item.to_dict() for item in manifest.included]
+        omitted = [item.to_dict() for item in manifest.omitted]
+        budget = {
+            "allocation": dict(manifest.budget_allocation),
+            "actions": list(manifest.budget_actions),
+            "usage": dict(manifest.budget_usage or {}),
+            "token_estimate": int(manifest.token_estimate),
+        }
+        self._storage.execute(
+            "INSERT OR REPLACE INTO context_manifests "
+            "(manifest_id, session_id, request_id, provider, model, entries_json, "
+            "omitted_json, token_budget_json, actual_usage_json, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                manifest.request_id,
+                manifest.session_id,
+                manifest.request_id,
+                manifest.provider,
+                manifest.model,
+                json.dumps(included, ensure_ascii=False),
+                json.dumps(omitted, ensure_ascii=False),
+                json.dumps(budget, ensure_ascii=False),
+                json.dumps(dict(manifest.actual_usage or {}), ensure_ascii=False),
+                manifest.created_at.timestamp(),
+            ),
+        )
+        return manifest.request_id
 
 
 class _ProviderHubAgentAdapter:
@@ -550,6 +587,86 @@ class NexoraRuntime:
                     return None
                 return _ProviderHubAgentAdapter(self.providers, candidates[0].model_id)
 
+            async def build_agent_context(
+                messages: List[Dict[str, Any]],
+                event_view: Dict[str, Any],
+                session_id: str,
+                spec: Any,
+            ) -> List[Dict[str, Any]]:
+                # 每次模型请求创建独立的 ContextEngine/source，避免并发会话共享可变上下文。
+                from .context_engine import (
+                    ContextEngine, ContextItem, ContextRequest,
+                    InMemoryMessageSource, InMemoryToolSource,
+                    LANE_TOOL_RESULTS,
+                )
+
+                message_source = InMemoryMessageSource()
+                tool_source = InMemoryToolSource()
+                system_rules: List[str] = []
+                latest_user = ""
+                for index, raw in enumerate(messages):
+                    if not isinstance(raw, dict):
+                        continue
+                    role = str(raw.get("role") or "")
+                    content = raw.get("content")
+                    content = content if isinstance(content, str) else ""
+                    if role == "system":
+                        if content.strip():
+                            system_rules.append(content)
+                        continue
+                    if role == "tool":
+                        tool_name = str(raw.get("name") or "tool")
+                        tool_source.add_result(ContextItem(
+                            lane=LANE_TOOL_RESULTS,
+                            source_id="tool:%s:%d" % (tool_name, index),
+                            source_kind="TOOL_RESULT",
+                            content="工具 %s 返回：%s" % (tool_name, content),
+                            role="user",
+                            metadata={"session_id": session_id, "untrusted": True},
+                        ))
+                        continue
+                    if role not in ("user", "assistant") or not content.strip():
+                        continue
+                    message_source.add_message(ContextItem(
+                        lane="recent_messages",
+                        source_id="agent-message:%s:%d" % (session_id or "ephemeral", index),
+                        source_kind="RAW_MESSAGE",
+                        content=content,
+                        role=role,
+                        occurred_at=datetime.fromtimestamp(index + 1, timezone.utc),
+                        metadata={"session_id": session_id},
+                    ))
+                    if role == "user":
+                        latest_user = content
+
+                model_cfg = agent_cfg.get("config") if isinstance(agent_cfg.get("config"), dict) else {}
+                model_id = str(
+                    agent_cfg.get("model")
+                    or model_cfg.get("model")
+                    or model_cfg.get("model_id")
+                    or "default"
+                )
+                engine = ContextEngine(
+                    message_source=message_source,
+                    tool_source=tool_source,
+                    manifest_store=_StorageContextManifestStore(self.storage),
+                )
+                built = await engine.build(ContextRequest(
+                    message=latest_user,
+                    user_id=str(event_view.get("sender_id") or event_view.get("user_id") or ""),
+                    session_id=str(session_id or event_view.get("umo") or "ephemeral"),
+                    task_type="chat",
+                    provider="openai",
+                    model=model_id,
+                    system_rules=tuple(system_rules),
+                    transient={
+                        "agent": str(spec.name),
+                        "platform": str(event_view.get("platform") or ""),
+                        "channel": str(event_view.get("group_id") or event_view.get("channel_id") or ""),
+                    },
+                ))
+                return built.payload
+
             hub = AgentHub(
                 tools=tools,
                 events=self.events,
@@ -558,6 +675,7 @@ class NexoraRuntime:
                 storage=self.sessions,
                 policy=BehaviorPolicy(),
                 agent_config=agent_cfg,
+                context_builder=build_agent_context,
             )
             # 插件工具桥（L0 主路径）：PluginHost.tools() 变更 → 同步进 ToolRegistry
             if self.plugins is not None:
