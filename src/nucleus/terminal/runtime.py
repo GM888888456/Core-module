@@ -472,6 +472,9 @@ class NexoraRuntime:
         self.health.set("plugin_host", HealthStatus.OK,
                         detail=f"{len(self.plugins.plugins())} plugins discovered")
 
+        # SessionManager 先于 AgentHub 装配：AgentHub 需要同一存储真源恢复会话历史。
+        self.sessions = SessionManager(self.storage, event_bus=self.events, logger=log)
+
         # AgentHub（agent 集成层，规格 20261208）：装配失败不炸 runtime——降级惰性
         self._assemble_agents(log)
         if self.agents is not None:
@@ -497,7 +500,6 @@ class NexoraRuntime:
         self.health.set("scheduler", HealthStatus.OK, detail=f"recovered={recovery}")
 
         # Session（崩溃后恢复未完成任务状态，方案 4.2.4/4.2.8）
-        self.sessions = SessionManager(self.storage, event_bus=self.events, logger=log)
         recovered_runs = self.sessions.recover_incomplete_tasks()
 
         # Observability 诊断导出
@@ -553,6 +555,7 @@ class NexoraRuntime:
                 events=self.events,
                 router=ProviderRouter(self.config),
                 provider_getter=provider_getter,
+                storage=self.sessions,
                 policy=BehaviorPolicy(),
                 agent_config=agent_cfg,
             )
