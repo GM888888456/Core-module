@@ -142,6 +142,18 @@ def test_agent_hub_restores_conversation_after_runtime_recreation(tmp_path):
         assert {"role": "assistant", "content": "primary model reply"} in sent_messages
         assert {"role": "user", "content": "what did I ask you to remember?"} in sent_messages
 
+        # ContextEngine 每次模型请求均持久化可解释 manifest。
+        manifest_count = storage.query_one(
+            "SELECT COUNT(*) AS count FROM context_manifests"
+        )
+        assert manifest_count["count"] >= 2
+        latest_manifest = storage.query_one(
+            "SELECT entries_json, token_budget_json FROM context_manifests "
+            "ORDER BY created_at DESC LIMIT 1"
+        )
+        assert "what did I ask you to remember?" in latest_manifest["entries_json"]
+        assert "allocation" in latest_manifest["token_budget_json"]
+
         await second_runtime.agents.flush_persistence()
         storage.close()
 
