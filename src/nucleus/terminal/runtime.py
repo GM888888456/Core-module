@@ -732,17 +732,25 @@ class NexoraRuntime:
                         continue
                     if role == "tool":
                         tool_name = str(raw.get("name") or "tool")
-                        tool_source.add_result(ContextItem(
-                            lane=LANE_TOOL_RESULTS,
-                            source_id="tool:%s:%d" % (tool_name, index),
+                        call_id = str(raw.get("tool_call_id") or "")
+                        message_source.add_message(ContextItem(
+                            lane="recent_messages",
+                            source_id="agent-tool-result:%s:%d" % (session_id or "ephemeral", index),
                             source_kind="TOOL_RESULT",
-                            content="工具 %s 返回：%s" % (tool_name, content),
-                            role="user",
+                            content=content,
+                            role="tool",
                             occurred_at=datetime.fromtimestamp(index + 1, timezone.utc),
-                            metadata={"session_id": session_id, "untrusted": True},
+                            metadata={
+                                "session_id": session_id,
+                                "tool_call_id": call_id,
+                                "name": tool_name,
+                                "untrusted": True,
+                            },
                         ))
                         continue
-                    if role not in ("user", "assistant") or not content.strip():
+                    tool_calls = raw.get("tool_calls")
+                    has_tool_calls = role == "assistant" and isinstance(tool_calls, list) and bool(tool_calls)
+                    if role not in ("user", "assistant") or (not content.strip() and not has_tool_calls):
                         continue
                     message_source.add_message(ContextItem(
                         lane="recent_messages",
@@ -751,7 +759,10 @@ class NexoraRuntime:
                         content=content,
                         role=role,
                         occurred_at=datetime.fromtimestamp(index + 1, timezone.utc),
-                        metadata={"session_id": session_id},
+                        metadata={
+                            "session_id": session_id,
+                            **({"tool_calls": tool_calls} if has_tool_calls else {}),
+                        },
                     ))
                     if role == "user":
                         latest_user = content
