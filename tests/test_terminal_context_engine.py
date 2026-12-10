@@ -66,11 +66,11 @@ class TestBuildContext:
         assert {"system_rules", "recent_messages", "provider_format"} <= lanes
         assert manifest.token_estimate > 0
         assert manifest.task_type == "chat"
-        # OpenAI 兼容 payload：system 合并成一条，recent 按角色保留（新→旧）
+        # OpenAI 兼容 payload：system 合并成一条，对话消息按时间正序。
         assert result.payload[0]["role"] == "system"
         assert "NEXORA" in result.payload[0]["content"]   # 默认系统规则
         roles = [m["role"] for m in result.payload[1:]]
-        assert roles == ["assistant", "user"]             # 最近的消息在前
+        assert roles == ["user", "assistant"]             # 先用户、后助手
         # manifest 落盘 + 用量记录
         assert len(engine.manifest_store.records) == 1
         assert manifest.budget_usage["estimated_tokens"] == manifest.token_estimate
