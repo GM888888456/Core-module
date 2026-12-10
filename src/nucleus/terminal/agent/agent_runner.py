@@ -609,10 +609,21 @@ class NexoraAgentSession(AgentSession):
             context_builder=context_builder, turn=turn)
         # 同一会话的已完成轮次必须进入下一轮上下文；否则每次消息都像全新会话，
         # Agent 虽能执行工具循环，却无法理解用户刚才说过什么。
-        prior_history: List[Dict[str, str]] = []
+        prior_history: List[Dict[str, Any]] = []
         for entry in self._history:
             if entry.get("status") != TurnStatus.COMPLETED.value:
                 continue
+            metadata = entry.get("metadata") or {}
+            stored_messages = metadata.get("agent_messages") if isinstance(metadata, Mapping) else None
+            if isinstance(stored_messages, list) and stored_messages:
+                for message in stored_messages:
+                    if not isinstance(message, Mapping):
+                        continue
+                    role = str(message.get("role") or "")
+                    if role in ("user", "assistant", "tool"):
+                        prior_history.append(dict(message))
+                continue
+            # 兼容旧版历史：没有结构化轨迹时退回 user/assistant 文本对。
             previous_input = entry.get("input") or {}
             if isinstance(previous_input, Mapping):
                 previous_text = str(previous_input.get("message_str")
