@@ -533,7 +533,7 @@ class TestNexoraAgentRuntime:
         tool = next(m for m in seen if m.get("role") == "tool")
         assert tool["tool_call_id"] == "history-call-1"
         assert tool["name"] == "weather"
-        assert "东京" in tool["content"]
+        assert "Tokyo" in tool["content"]
 
     def test_execute_turn_without_model_channel_fails_gracefully(self, run_async):
         """无 llm_call/router/ provider → turn FAILED（provider_unavailable），不炸。"""
