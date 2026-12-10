@@ -218,6 +218,57 @@ def test_context_engine_loads_persisted_summaries_and_retrieves_old_messages(tmp
     asyncio.run(scenario())
 
 
+def test_runtime_context_builder_preserves_tool_call_pairing(tmp_path):
+    async def scenario():
+        runtime = NexoraRuntime(
+            NexoraConfig(data_dir=str(tmp_path), agent={"enabled": True})
+        )
+        runtime._assemble_agents(None)
+        agent_runtime = runtime.agents.get_runtime("nexora")
+        spec = AgentSpec(name="default")
+        payload = await agent_runtime._context_builder(
+            [
+                {"role": "system", "content": "follow system rules"},
+                {"role": "user", "content": "查东京天气"},
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [{
+                        "id": "runtime-call-1",
+                        "name": "weather",
+                        "arguments": {"city": "Tokyo"},
+                    }],
+                },
+                {
+                    "role": "tool",
+                    "tool_call_id": "runtime-call-1",
+                    "name": "weather",
+                    "content": "晴，25度（Tokyo）",
+                },
+                {"role": "user", "content": "刚才的结果呢？"},
+            ],
+            {"sender_id": "user-1", "platform": "onebot"},
+            "session-context-tools",
+            spec,
+        )
+        await runtime.stop()
+        return payload
+
+    payload = asyncio.run(scenario())
+    assistant = next(
+        message for message in payload
+        if message.get("role") == "assistant" and message.get("tool_calls")
+    )
+    assert assistant["content"] == ""
+    assert assistant["tool_calls"][0]["id"] == "runtime-call-1"
+    assert assistant["tool_calls"][0]["function"]["name"] == "weather"
+    assert assistant["tool_calls"][0]["function"]["arguments"] == '{"city": "Tokyo"}'
+    tool = next(message for message in payload if message.get("role") == "tool")
+    assert tool["tool_call_id"] == "runtime-call-1"
+    assert tool["name"] == "weather"
+    assert "Tokyo" in tool["content"]
+
+
 def test_agent_hub_stop_cancels_overdue_turn_before_flushing_history(tmp_path):
     async def scenario():
         storage = StorageEngine(tmp_path / "data")
