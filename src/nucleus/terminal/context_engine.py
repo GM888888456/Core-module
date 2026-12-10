@@ -560,6 +560,41 @@ class OpenAIStyleProvider:
                     if isinstance(name, str) and name:
                         message["name"] = name
                 messages.append(message)
+
+        # Token budget may trim one side of a historical tool exchange. Never send
+        # an orphan assistant.tool_call or tool result to a strict provider.
+        declared_call_ids = {
+            str(call.get("id") or "")
+            for message in messages
+            if message.get("role") == "assistant"
+            for call in (message.get("tool_calls") or [])
+            if isinstance(call, Mapping) and str(call.get("id") or "")
+        }
+        returned_call_ids = {
+            str(message.get("tool_call_id") or "")
+            for message in messages
+            if message.get("role") == "tool" and str(message.get("tool_call_id") or "")
+        }
+        paired_call_ids = declared_call_ids & returned_call_ids
+        paired_messages: List[Dict[str, Any]] = []
+        for message in messages:
+            if message.get("role") == "assistant" and message.get("tool_calls"):
+                calls = [
+                    call for call in message["tool_calls"]
+                    if str(call.get("id") or "") in paired_call_ids
+                ]
+                if calls:
+                    message["tool_calls"] = calls
+                else:
+                    message.pop("tool_calls", None)
+                    if not str(message.get("content") or "").strip():
+                        continue
+            elif message.get("role") == "tool":
+                if str(message.get("tool_call_id") or "") not in paired_call_ids:
+                    continue
+            paired_messages.append(message)
+        messages = paired_messages
+
         payload: List[Dict[str, Any]] = []
         if system_parts:
             payload.append({"role": "system", "content": "\n\n".join(system_parts)})
