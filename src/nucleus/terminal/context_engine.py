@@ -840,11 +840,27 @@ class ContextEngine:
         omitted: List[OmittedItem] = []
         for item in items:
             content = str(item.content or "").strip()
-            if not content and not (
-                item.role == "assistant"
-                and isinstance((item.metadata or {}).get("tool_calls"), list)
-                and bool((item.metadata or {}).get("tool_calls"))
-            ):
+            metadata = dict(item.metadata or {})
+            tool_calls = metadata.get("tool_calls")
+            if not content and item.role == "assistant" and isinstance(tool_calls, list) and tool_calls:
+                # 工具调用本身即有效消息；用结构化指纹参与去重/预算，
+                # Provider 输出时通过 tool_calls_only 还原 content=""。
+                content = json.dumps(tool_calls, ensure_ascii=False, sort_keys=True)
+                metadata["tool_calls_only"] = True
+                item = ContextItem(
+                    lane=item.lane,
+                    source_id=item.source_id,
+                    source_kind=item.source_kind,
+                    content=content,
+                    role=item.role,
+                    occurred_at=item.occurred_at,
+                    tokens=item.tokens,
+                    score=item.score,
+                    priority=item.priority,
+                    reason=item.reason,
+                    metadata=metadata,
+                )
+            if not content:
                 omitted.append(
                     OmittedItem(item.lane, item.source_id, "", "invalid_empty_content")
                 )
