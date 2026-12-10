@@ -207,8 +207,23 @@ class ToolLoopAgentRunner:
                     continue
                 role = str(item.get("role") or "")
                 content = item.get("content")
-                if role in ("user", "assistant") and isinstance(content, str) and content:
-                    self._messages.append({"role": role, "content": content})
+                if role not in ("user", "assistant", "tool") or not isinstance(content, str):
+                    continue
+                message: Dict[str, Any] = {"role": role, "content": content}
+                if role == "assistant" and isinstance(item.get("tool_calls"), list):
+                    message["tool_calls"] = [
+                        dict(call) for call in item["tool_calls"]
+                        if isinstance(call, Mapping)
+                    ]
+                if role == "tool":
+                    call_id = item.get("tool_call_id")
+                    name = item.get("name")
+                    if isinstance(call_id, str):
+                        message["tool_call_id"] = call_id
+                    if isinstance(name, str):
+                        message["name"] = name
+                if content or message.get("tool_calls"):
+                    self._messages.append(message)
         text = str(self._event_view.get("message_str") or self._event_view.get("text") or "")
         if text:
             self._messages.append({"role": "user", "content": text})
@@ -624,8 +639,14 @@ class NexoraAgentSession(AgentSession):
             content = ()
             if final.get("content"):
                 content = ({"kind": "text", "text": str(final["content"])},)
-            return TurnResult(status=TurnStatus.COMPLETED, content=content,
-                              usage=dict(final.get("usage") or {}))
+            # 保存完整结构化消息轨迹（assistant.tool_calls + tool results），
+            # 供下一轮与持久化恢复继续使用；不把工具协议拍平成普通文本。
+            return TurnResult(
+                status=TurnStatus.COMPLETED,
+                content=content,
+                usage=dict(final.get("usage") or {}),
+                metadata={"agent_messages": [dict(message) for message in runner._messages]},
+            )
         if turn.stop_requested:
             return TurnResult(status=TurnStatus.CANCELLED, reason="stop requested")
         return TurnResult(status=TurnStatus.FAILED, error_kind=ERROR_KIND_MAX_STEPS,
