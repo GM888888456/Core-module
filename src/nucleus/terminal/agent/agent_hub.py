@@ -19,10 +19,13 @@ API-key/消息内容自封 admin 的路径在契约层即不存在。
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import re
 import time
 from typing import Any, Callable, Dict, List, Mapping, Optional
 
+from ..errors import NotFoundError
+from ..message import Message
 from ..behavior_policy import ArbitrationResult, BehaviorPolicy, BehaviorSignals, arbitrate
 from ..tool_registry import ToolRegistry, ToolSpec
 from .agent_runtime import (
@@ -46,7 +49,7 @@ class AgentHub:
         tools: ToolRegistry,
         events: Any = None,                    # EventBus（terminal）或 None
         router: Any = None,                    # ProviderRouter（model_router）或 None
-        storage: Optional[Any] = None,         # 预留（turn 持久化二期）
+        storage: Optional[Any] = None,         # SessionManager（turn/上下文持久化）
         policy: Optional[BehaviorPolicy] = None,
         agent_config: Optional[Dict[str, Any]] = None,
         mcp: Optional[MCPClientManager] = None,
@@ -68,6 +71,8 @@ class AgentHub:
         self._sessions: Dict[str, AgentSession] = {}     # umo → 会话（hub 打开的）
         self._sub_id: str = ""
         self._bg_tasks: List[asyncio.Task] = []
+        self._persistence_tasks: set = set()
+        self._persistence_locks: Dict[str, asyncio.Lock] = {}
         self._plugin_tool_names: set = set()
         self._default_runtime_name = "nexora"
         self._owns_default_runtime = False
@@ -198,6 +203,7 @@ class AgentHub:
         if self._bg_tasks:
             await asyncio.gather(*self._bg_tasks, return_exceptions=True)
         self._bg_tasks.clear()
+        await self.flush_persistence()
         self._sessions.clear()
         if self._owns_default_runtime:
             runtime = self._runtimes.get(self._default_runtime_name)
@@ -217,10 +223,98 @@ class AgentHub:
         if runtime is None:  # pragma: no cover - 构造即注册，防御位
             raise RuntimeError("no agent runtime registered")
         spec = self.get_spec(name)  # 未注册 → 运行时回退 AgentSpec(name)（不污染注册表）
-        session = await runtime.open_session(str(umo), options={"agent": name})
+        session_id = self._persistent_session_id(str(umo), name)
+        if self.storage is not None:
+            try:
+                self.storage.get_session(session_id)
+            except NotFoundError:
+                self.storage.create_session(
+                    session_id=session_id,
+                    owner_id=str(umo),
+                    title=name,
+                    metadata={"umo": str(umo), "agent": name, "runtime": self._default_runtime_name},
+                )
+        session = await runtime.open_session(
+            str(umo), session_id=session_id if self.storage is not None else "",
+            options={"agent": name},
+        )
         self._sessions[str(umo)] = session
+        if self.storage is not None and not await session.history():
+            self._restore_persisted_history(session, session_id)
         turn = await session.run_turn(input)
+        if self.storage is not None:
+            task = asyncio.create_task(self._persist_turn(turn, session_id, str(umo), name))
+            self._persistence_tasks.add(task)
+            task.add_done_callback(self._persistence_tasks.discard)
         return turn
+
+    @staticmethod
+    def _persistent_session_id(umo: str, agent_name: str) -> str:
+        digest = hashlib.sha256((agent_name + "\\0" + umo).encode("utf-8")).hexdigest()[:24]
+        return "agent-" + digest
+
+    def _restore_persisted_history(self, session: AgentSession, session_id: str) -> None:
+        """从 SessionManager 恢复已完成的 user/assistant 对话对。"""
+        try:
+            messages = self.storage.get_messages(session_id, limit=100)
+        except Exception:
+            return
+        restored: List[Dict[str, Any]] = []
+        pending_user = ""
+        for message in messages:
+            if message.role == "user":
+                pending_user = message.content
+            elif message.role == "assistant" and pending_user:
+                restored.append({
+                    "status": TurnStatus.COMPLETED.value,
+                    "input": {"message_str": pending_user},
+                    "content": [{"kind": "text", "text": message.content}],
+                    "usage": message.token_usage.to_dict(),
+                    "ts": message.created_at,
+                })
+                pending_user = ""
+        if restored:
+            session.restore_history(restored)
+
+    async def _persist_turn(self, turn: AgentTurn, session_id: str, umo: str,
+                            agent_name: str) -> None:
+        """将完成的 turn 写入 SessionManager，供重启后的 Agent 恢复上下文。"""
+        lock = self._persistence_locks.setdefault(session_id, asyncio.Lock())
+        async with lock:
+            result = await turn.result()
+            event_view = turn.input.event_view if isinstance(turn.input.event_view, Mapping) else {}
+            user_text = str(event_view.get("message_str") or event_view.get("text") or "")
+            if user_text:
+                self.storage.append_message(Message(
+                    session_id=session_id,
+                    role="user",
+                    content=user_text,
+                    source="platform_event",
+                    platform=str(event_view.get("platform") or ""),
+                    sender_id=str(event_view.get("sender_id") or ""),
+                    sender_name=str(event_view.get("sender_name") or ""),
+                    metadata={"umo": umo, "agent": agent_name, "turn_id": turn.id},
+                ))
+            if result.status == TurnStatus.COMPLETED:
+                answer = "\\n".join(
+                    str(part.get("text") or "")
+                    for part in result.content
+                    if isinstance(part, Mapping) and part.get("kind") == "text"
+                ).strip()
+                if answer:
+                    self.storage.append_message(Message(
+                        session_id=session_id,
+                        role="assistant",
+                        content=answer,
+                        source="model_output",
+                        model_processed=True,
+                        metadata={"umo": umo, "agent": agent_name, "turn_id": turn.id},
+                    ))
+
+    async def flush_persistence(self) -> None:
+        """等待所有已提交的 Agent 会话持久化任务完成（测试/优雅关闭）。"""
+        if self._persistence_tasks:
+            await asyncio.gather(*list(self._persistence_tasks), return_exceptions=True)
 
     # -- 消息路由（message.received → 裁决 → 开 turn） -----------------------------------
 
