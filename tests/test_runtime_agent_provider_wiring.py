@@ -11,6 +11,8 @@ from nucleus.terminal.provider_hub import (
     ProviderSpec,
 )
 from nucleus.terminal.runtime import NexoraConfig, NexoraRuntime
+from nucleus.terminal.session import SessionManager
+from nucleus.terminal.storage import StorageEngine
 from nucleus.terminal.tool_registry import ToolRegistry
 
 
@@ -79,5 +81,65 @@ def test_agent_hub_uses_provider_hub_primary_model_without_aux_route(tmp_path):
         assert {"role": "user", "content": "first question"} in second_messages
         assert {"role": "assistant", "content": "primary model reply"} in second_messages
         assert {"role": "user", "content": "second question"} in second_messages
+
+    asyncio.run(scenario())
+
+def test_agent_hub_restores_conversation_after_runtime_recreation(tmp_path):
+    async def scenario():
+        storage = StorageEngine(tmp_path / "data")
+        storage.initialize()
+
+        first_adapter = FakeChatProvider()
+        first_hub = ProviderHub()
+        first_hub.register_provider(
+            ProviderSpec(provider_id="primary", auth_type="none"),
+            adapter=first_adapter,
+        )
+        first_hub.register_model(ModelSpec(model_id="primary-model", provider_id="primary"))
+
+        first_runtime = NexoraRuntime(
+            NexoraConfig(data_dir=str(tmp_path / "data"), agent={"enabled": True})
+        )
+        first_runtime.providers = first_hub
+        first_runtime.storage = storage
+        first_runtime.sessions = SessionManager(storage)
+        first_runtime._assemble_agents(None)
+
+        first_turn = await first_runtime.agents.run_turn(
+            "onebot:group:restart-test",
+            AgentInput(event_view={"message_str": "remember this after restart"}),
+        )
+        await first_turn.result()
+        await first_runtime.agents.flush_persistence()
+
+        second_adapter = FakeChatProvider()
+        second_hub = ProviderHub()
+        second_hub.register_provider(
+            ProviderSpec(provider_id="primary", auth_type="none"),
+            adapter=second_adapter,
+        )
+        second_hub.register_model(ModelSpec(model_id="primary-model", provider_id="primary"))
+
+        second_runtime = NexoraRuntime(
+            NexoraConfig(data_dir=str(tmp_path / "data"), agent={"enabled": True})
+        )
+        second_runtime.providers = second_hub
+        second_runtime.storage = storage
+        second_runtime.sessions = SessionManager(storage)
+        second_runtime._assemble_agents(None)
+
+        second_turn = await second_runtime.agents.run_turn(
+            "onebot:group:restart-test",
+            AgentInput(event_view={"message_str": "what did I ask you to remember?"}),
+        )
+        await second_turn.result()
+
+        sent_messages = second_adapter.last_request.messages
+        assert {"role": "user", "content": "remember this after restart"} in sent_messages
+        assert {"role": "assistant", "content": "primary model reply"} in sent_messages
+        assert {"role": "user", "content": "what did I ask you to remember?"} in sent_messages
+
+        await second_runtime.agents.flush_persistence()
+        storage.close()
 
     asyncio.run(scenario())
