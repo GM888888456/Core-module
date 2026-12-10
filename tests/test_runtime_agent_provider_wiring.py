@@ -160,6 +160,64 @@ def test_agent_hub_restores_conversation_after_runtime_recreation(tmp_path):
     asyncio.run(scenario())
 
 
+def test_context_engine_loads_persisted_summaries_and_retrieves_old_messages(tmp_path):
+    async def scenario():
+        from nucleus.terminal.agent.agent_spec import AgentSpec
+        from nucleus.terminal.message import Message
+
+        storage = StorageEngine(tmp_path / "data")
+        storage.initialize()
+        session_id = "sess-context-integration"
+        SessionManager(storage).create_session(
+            session_id=session_id, owner_id="user-1", title="context integration"
+        )
+        storage.append_message(Message(
+            session_id=session_id,
+            role="user",
+            content="remember this after restart",
+            source="platform_event",
+            sender_id="user-1",
+        ))
+        now = __import__("time").time()
+        storage.execute(
+            "INSERT INTO summaries "
+            "(summary_id, session_id, source_message_range_json, source_message_ids_json, "
+            "summary_text, summary_version, model, provider, confidence, coverage_json, "
+            "supersedes_summary_id, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            ("sum-context-1", session_id, "[]", '["message-1"]',
+             "用户要求保留：remember this after restart", 1, "test-model",
+             "primary", 0.95, "{}", "", now, now),
+        )
+
+        runtime = NexoraRuntime(
+            NexoraConfig(data_dir=str(tmp_path / "data"), agent={"enabled": True})
+        )
+        runtime.storage = storage
+        runtime.sessions = SessionManager(storage)
+        runtime._assemble_agents(None)
+        agent_runtime = runtime.agents.get_runtime("nexora")
+        spec = AgentSpec(name="default")
+        payload = await agent_runtime._context_builder(
+            [{"role": "user", "content": "remember this"}],
+            {"sender_id": "user-1"},
+            session_id,
+            spec,
+        )
+
+        flattened = "\\n".join(item["content"] for item in payload)
+        assert "用户要求保留：remember this after restart" in flattened
+        assert "remember this after restart" in flattened
+        manifest = storage.query_one(
+            "SELECT entries_json FROM context_manifests ORDER BY created_at DESC LIMIT 1"
+        )
+        assert "topic_history" in manifest["entries_json"]
+        assert "sum-context-1" in manifest["entries_json"]
+        storage.close()
+
+    asyncio.run(scenario())
+
+
 def test_agent_hub_stop_cancels_overdue_turn_before_flushing_history(tmp_path):
     async def scenario():
         storage = StorageEngine(tmp_path / "data")
