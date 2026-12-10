@@ -203,8 +203,8 @@ class AgentHub:
         if self._bg_tasks:
             await asyncio.gather(*self._bg_tasks, return_exceptions=True)
         self._bg_tasks.clear()
-        await self.flush_persistence()
-        self._sessions.clear()
+        # 先关闭会话，确保超出 drain_timeout 的 turn 也会落取消终态；
+        # 再等待持久化任务，避免 persistence 等待 turn.result() 与 close() 互相卡住。
         if self._owns_default_runtime:
             runtime = self._runtimes.get(self._default_runtime_name)
             if runtime is not None:
@@ -212,6 +212,8 @@ class AgentHub:
                     await runtime.close()
                 except Exception:  # noqa: BLE001
                     pass
+        await self.flush_persistence()
+        self._sessions.clear()
 
     # -- turn 入口 ------------------------------------------------------------------
 
