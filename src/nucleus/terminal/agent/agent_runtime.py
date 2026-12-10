@@ -115,12 +115,14 @@ class TurnResult:
     error_kind: str = ""
     error: str = ""
     reason: str = ""
+    metadata: Dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
             "status": self.status.value, "content": list(self.content),
             "usage": dict(self.usage), "error_kind": self.error_kind,
             "error": self.error[:300], "reason": self.reason,
+            "metadata": dict(self.metadata),
         }
 
 
@@ -414,7 +416,7 @@ class AgentSession:
             "input": dict(turn.input.event_view or {}) if isinstance(turn.input.event_view, Mapping) else {},
             "content": list(result.content), "usage": dict(result.usage),
             "error_kind": result.error_kind, "error": result.error,
-            "reason": result.reason, "ts": time.time(),
+            "reason": result.reason, "metadata": dict(result.metadata), "ts": time.time(),
         }
 
     async def execute_turn(self, turn: AgentTurn) -> Optional[TurnResult]:
