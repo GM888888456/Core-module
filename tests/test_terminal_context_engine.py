@@ -211,6 +211,55 @@ class TestProviderAndEstimator:
         assert payload[1:] == [{"role": "user", "content": "用户的话"},
                                {"role": "assistant", "content": "助手的回复"}]
 
+    def test_assistant_tool_calls_and_tool_results_keep_openai_protocol(self):
+        provider = ce.OpenAIStyleProvider()
+        profile = provider.profile("openai", "gpt-x")
+        payload = provider.build_payload([
+            ce.ContextItem(
+                lane=ce.LANE_RECENT_MESSAGES,
+                source_id="assistant-tool-call",
+                source_kind="RAW_MESSAGE",
+                content="",
+                role="assistant",
+                metadata={"tool_calls": [{
+                    "id": "call-weather-1",
+                    "name": "weather",
+                    "arguments": {"city": "Tokyo"},
+                }]},
+            ),
+            ce.ContextItem(
+                lane=ce.LANE_RECENT_MESSAGES,
+                source_id="tool-result",
+                source_kind="RAW_MESSAGE",
+                content='{"temperature": 18}',
+                role="tool",
+                metadata={
+                    "tool_call_id": "call-weather-1",
+                    "name": "weather",
+                },
+            ),
+        ], profile)
+        assert payload == [
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [{
+                    "id": "call-weather-1",
+                    "type": "function",
+                    "function": {
+                        "name": "weather",
+                        "arguments": '{"city": "Tokyo"}',
+                    },
+                }],
+            },
+            {
+                "role": "tool",
+                "content": '{"temperature": 18}',
+                "tool_call_id": "call-weather-1",
+                "name": "weather",
+            },
+        ]
+
     def test_tool_results_are_user_data_not_system_instructions(self):
         provider = ce.OpenAIStyleProvider()
         profile = provider.profile("openai", "gpt-x")
