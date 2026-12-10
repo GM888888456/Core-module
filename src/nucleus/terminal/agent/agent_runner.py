@@ -521,6 +521,7 @@ class NexoraAgentRuntime(AgentRuntime):
         events: Any = None,
         provider_getter: Optional[Callable[[str], Any]] = None,
         spec_lookup: Optional[Callable[[str], Optional[AgentSpec]]] = None,
+        context_builder: Optional[Callable[..., Any]] = None,
     ) -> None:
         self._router = router
         self._registry = tools
@@ -528,6 +529,7 @@ class NexoraAgentRuntime(AgentRuntime):
         self._events = events
         self._provider_getter = provider_getter
         self._spec_lookup = spec_lookup or (lambda name: None)
+        self._context_builder = context_builder
         self._sessions: Dict[Tuple[str, str], AgentSession] = {}
 
     def sessions(self) -> List[AgentSession]:
@@ -578,11 +580,18 @@ class NexoraAgentSession(AgentSession):
                                  names=tuple(spec.tools) if spec.tools else None)
         executor = self._runtime._executor or ToolExecutor(
             self._runtime._registry, default_timeout=float(spec.tool_call_timeout_s or 30.0))
+        event_view = dict(turn.input.event_view or {}) if isinstance(turn.input.event_view, Mapping) else {}
+        context_builder = None
+        if self._runtime._context_builder is not None:
+            async def context_builder(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+                result = self._runtime._context_builder(messages, event_view, self.id, spec)
+                if asyncio.iscoroutine(result) or isinstance(result, asyncio.Future):
+                    result = await result
+                return result
         runner = ToolLoopAgentRunner(
             spec=spec, tools=toolset, router=self._runtime._router, executor=executor,
             events=self._runtime._events, provider_getter=self._runtime._provider_getter,
-            turn=turn)
-        event_view = dict(turn.input.event_view or {}) if isinstance(turn.input.event_view, Mapping) else {}
+            context_builder=context_builder, turn=turn)
         # 同一会话的已完成轮次必须进入下一轮上下文；否则每次消息都像全新会话，
         # Agent 虽能执行工具循环，却无法理解用户刚才说过什么。
         prior_history: List[Dict[str, str]] = []
