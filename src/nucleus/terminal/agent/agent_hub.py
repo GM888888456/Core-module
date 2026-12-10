@@ -55,6 +55,7 @@ class AgentHub:
         mcp: Optional[MCPClientManager] = None,
         auto_init_mcp: bool = False,           # MCP 后台初始化开关（默认关：显式纪律）
         provider_getter: Optional[Callable[[str], Any]] = None,
+        context_builder: Optional[Callable[..., Any]] = None,
         default_agent: str = "default",
     ) -> None:
         self.tools = tools
@@ -79,7 +80,7 @@ class AgentHub:
         # 默认运行时：NEXORA 原生工具循环运行时（规格 §2.4 NexoraAgentRuntime 映射）
         default_runtime = NexoraAgentRuntime(
             router=router, tools=tools, events=events, provider_getter=provider_getter,
-            spec_lookup=self.get_spec)
+            spec_lookup=self.get_spec, context_builder=context_builder)
         self.register_runtime(self._default_runtime_name, default_runtime)
         self._owns_default_runtime = True
 
