@@ -250,7 +250,9 @@ class AgentHub:
 
     @staticmethod
     def _persistent_session_id(umo: str, agent_name: str) -> str:
-        digest = hashlib.sha256((agent_name + "\\0" + umo).encode("utf-8")).hexdigest()[:24]
+        # SessionManager 的身份按会话来源（UMO）稳定；agent 是会话运行选项，
+        # 不应因同一会话切换 Agent 而生成另一个数据库 ID。
+        digest = hashlib.sha256(str(umo).encode("utf-8")).hexdigest()[:24]
         return "agent-" + digest
 
     def _restore_persisted_history(self, session: AgentSession, session_id: str) -> None:
