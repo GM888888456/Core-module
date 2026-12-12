@@ -153,21 +153,15 @@ def strip_reasoning_chains(resp):
         except Exception:
             continue
         if _chain_is_reasoning(chain):
-            try:
-                setattr(owner, attr, [])
-                removed += 1
-            except Exception:
-                pass
+            setattr(owner, attr, [])
+            removed += 1
             continue
         if isinstance(chain, (list, tuple)):
             kept = [part for part in chain if not _part_is_reasoning(part)]
             count = len(chain) - len(kept)
             if count:
-                try:
-                    setattr(owner, attr, kept)
-                    removed += count
-                except Exception:
-                    pass
+                setattr(owner, attr, kept)
+                removed += count
     return removed
 
 
