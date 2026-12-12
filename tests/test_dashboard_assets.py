@@ -82,3 +82,14 @@ def test_business_dashboard_requests_ignore_stale_responses():
         for channel in channels:
             assert f"requestSeq.{channel}" in source
             assert f"requestId !== requestSeq.{channel}" in source
+
+def test_world_dashboard_ignores_stale_cross_module_refreshes():
+    source = (UNIFIED / "page-world.js").read_text(encoding="utf-8")
+    assert "let loadSeq = 0" in source
+    assert "async function fetchOne(key, fn, requestId)" in source
+    assert "if (requestId !== loadSeq) return" in source
+    assert "fetchOne(\"company\"" in source
+    assert "fetchOne(\"bank\"" in source
+    assert "fetchOne(\"hospital\"" in source
+    assert "fetchOne(\"relations\"" in source
+    assert "fetchOne(\"host\"" in source
