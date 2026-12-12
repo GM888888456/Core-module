@@ -3810,6 +3810,11 @@ class HumanCorePlugin(WebApiMixin, ContextMixin, CommandMixin, TickerMixin, Repl
                     event.set_extra("amo_llm_blocked", True)
                 except Exception:
                     pass
+                try:
+                    if hasattr(resp, "result_chain"):
+                        resp.result_chain = []
+                except Exception:
+                    pass
                 _res_strip = getattr(resp, "result", None)
                 if _res_strip is not None and hasattr(_res_strip, "chain"):
                     try:
