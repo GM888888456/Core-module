@@ -93,3 +93,9 @@ def test_world_dashboard_ignores_stale_cross_module_refreshes():
     assert "fetchOne(\"hospital\"" in source
     assert "fetchOne(\"relations\"" in source
     assert "fetchOne(\"host\"" in source
+
+def test_relationship_dashboard_ignores_stale_profile_and_memory_responses():
+    source = (UNIFIED / "page-relations.js").read_text(encoding="utf-8")
+    for name in ("loadSeq", "chatSeq", "gmemSeq"):
+        assert f"{name}: 0" in source
+        assert f"requestId !== st.{name}" in source
