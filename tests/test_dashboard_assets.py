@@ -45,3 +45,26 @@ def test_both_dashboards_share_wechat_palette_and_mobile_safe_area():
         assert "env(safe-area-inset-top)" in css
         assert "font-size: 16px !important" in css
         assert "nav.rail .rail-link" in css
+
+def test_dashboard_page_assets_retry_after_failed_load():
+    for dashboard in (UNIFIED, LEGACY_TERMINAL):
+        shell = (dashboard / "shell.js").read_text(encoding="utf-8")
+        assert "const assetLoads = new Map()" in shell
+        assert "link.onerror = () => fail(\"样式\")" in shell
+        assert "script.onerror = () => fail(\"脚本\")" in shell
+        assert "assetLoads.delete(id)" in shell
+        assert "assets.add(id)" in shell
+        assert "injectAssets(id).then(() =>" in shell
+        assert "injectAssets(id).catch((error)" in shell
+
+
+def test_dashboard_page_mount_waits_for_assets_and_can_retry():
+    for dashboard in (UNIFIED, LEGACY_TERMINAL):
+        shell = (dashboard / "shell.js").read_text(encoding="utf-8")
+        mount = shell[shell.index("function mountPage(def)"):shell.index("function navMeta(id)")]
+        assert "mounted.add(def.id)" in mount
+        assert mount.index("def.mount(host") < mount.index("mounted.add(def.id)")
+        assert "typeof def.mount !== \"function\"" in mount
+        register = shell[shell.index("function register(def)"):shell.index("function assetFor(id)")]
+        assert "pages.set(def.id, def)" in register
+        assert "mountPage(def)" not in register
