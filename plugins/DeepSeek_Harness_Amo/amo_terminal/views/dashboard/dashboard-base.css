@@ -1191,3 +1191,60 @@ html[data-theme="dark"] {
 .select { background-image: none; appearance: auto; }
 .rail-brand .dot { box-shadow: none; }
 #amoConfirm { box-shadow: none; }
+
+
+/* ---- 纯色界面细节：导航、总览指标、业务分区与表单 ---- */
+#homeShell { background: var(--t-canvas); }
+#homeShell .rail { background: var(--t-surface); }
+.topbar { background: var(--t-surface); }
+.page-host { padding-top: 22px; padding-bottom: 32px; }
+.panel-head { align-items: center; padding: 4px 0 18px; }
+.panel-head .ph-ico { background: var(--t-accent-quiet); }
+.stat-grid {
+  gap: 1px;
+  border: 1px solid var(--t-line);
+  border-radius: 14px;
+  background: var(--t-line);
+}
+.stat { background: var(--t-surface); padding: 15px 16px; }
+.stat .value { letter-spacing: -.025em; }
+.sect {
+  margin: 12px 0;
+  padding: 16px;
+  border: 1px solid var(--t-line);
+  border-radius: 14px;
+  background: var(--t-surface);
+}
+.sect:first-of-type { border-top: 1px solid var(--t-line); }
+.sect-head { margin-bottom: 14px; }
+.sect-head h3 { font-size: 13px; }
+.row-line { padding: 10px 8px; }
+.row-line.clickable:hover { background: var(--t-surface-soft); }
+.input, .select, textarea.input { background-color: var(--t-surface); }
+.select { background-image: none; appearance: auto; }
+.btn { background: var(--t-surface); min-height: 34px; }
+.btn.primary { background: var(--t-accent); }
+.btn.ghost { background: transparent; }
+.btn.danger:hover { background: var(--t-risk-quiet); }
+.badge.accent { background: var(--t-accent-quiet); }
+.badge.ok { background: var(--t-ok-quiet); }
+.badge.risk { background: var(--t-risk-quiet); }
+.badge.warn { background: var(--t-warn-quiet); }
+.badge.info { background: var(--t-info-quiet); }
+#amoConfirm { box-shadow: none; background: var(--t-surface); }
+#amoToast { background: var(--t-text); }
+
+@media (max-width: 760px) {
+  .page-host { padding: 14px 12px 22px; }
+  .panel-head { gap: 10px; padding: 2px 0 14px; }
+  .panel-head .ph-ico { width: 34px; height: 34px; }
+  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat { padding: 12px; }
+  .stat .value { font-size: 18px; }
+  .sect { margin: 10px 0; padding: 13px; border-radius: 12px; }
+  .sect-head { align-items: flex-start; }
+  .btn { min-height: 38px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rail-link, .btn, .row-line.clickable, .stat .track .fill { transition: none; }
+}
