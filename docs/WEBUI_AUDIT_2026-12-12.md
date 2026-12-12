@@ -62,3 +62,5 @@
 - 补充测试要求统一插件与旧终端基础 CSS 字节级完全一致，并锁定微信绿 `#07c160`、760px 竖屏底部导航及 safe-area 适配。
 
 - 最终 CI run `48968573728` 已通过，覆盖 import smoke、dashboard JavaScript 语法、HTML/CSS 一致性、WeChat 配色和 safe-area 测试。
+
+- 进一步补齐 iOS 竖屏安全区：顶部栏计入 `safe-area-inset-top`，底部 TabBar 保留 `safe-area-inset-bottom`；移动端输入控件统一 16px，避免 Safari 聚焦缩放；主题按钮触控区域加大。
