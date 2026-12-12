@@ -68,3 +68,17 @@ def test_dashboard_page_mount_waits_for_assets_and_can_retry():
         register = shell[shell.index("function register(def)"):shell.index("function assetFor(id)")]
         assert "pages.set(def.id, def)" in register
         assert "mountPage(def)" not in register
+
+def test_business_dashboard_requests_ignore_stale_responses():
+    dashboard = UNIFIED
+    checks = {
+        "page-bank.js": ("status", "assets", "bank", "history", "credit"),
+        "page-company.js": ("company", "brief"),
+        "page-hospital.js": ("hospital", "archive"),
+    }
+    for filename, channels in checks.items():
+        source = (dashboard / filename).read_text(encoding="utf-8")
+        assert "const requestSeq" in source
+        for channel in channels:
+            assert f"requestSeq.{channel}" in source
+            assert f"requestId !== requestSeq.{channel}" in source
