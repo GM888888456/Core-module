@@ -3791,6 +3791,32 @@ class HumanCorePlugin(WebApiMixin, ContextMixin, CommandMixin, TickerMixin, Repl
                 _san_group_e = not bool(event.is_private_chat())
             except Exception:
                 _san_group_e = True
+            # 先从宿主最终发送链中物理移除 reasoning 组件；仅过滤提取文本不够，
+            # 因为 AstrBot 后续可能直接发送 resp.result.chain。
+            _rsn_chain_removed = 0
+            try:
+                try:
+                    from .amo_core.response_content import strip_reasoning_chains as _strip_rsn_chains
+                except Exception:
+                    from amo_core.response_content import strip_reasoning_chains as _strip_rsn_chains  # type: ignore
+                _rsn_chain_removed = _strip_rsn_chains(resp)
+                if _rsn_chain_removed:
+                    logger.warning("[OUTPUT_SANITIZER] stage=llm_response removed_reasoning_chain_parts=%d",
+                                   _rsn_chain_removed)
+            except Exception as _rsn_strip_exc:
+                logger.warning("[OUTPUT_SANITIZER] stage=llm_response action=SILENT reason=reasoning_chain_strip_error type=%s",
+                               type(_rsn_strip_exc).__name__)
+                try:
+                    event.set_extra("amo_llm_blocked", True)
+                except Exception:
+                    pass
+                _res_strip = getattr(resp, "result", None)
+                if _res_strip is not None and hasattr(_res_strip, "chain"):
+                    try:
+                        _res_strip.chain = []
+                    except Exception:
+                        pass
+                return
             _san_raw_e = self._visible_text(resp)
             if not _san_raw_e:
                 # 部分 AstrBot 版本把 reasoning 链放在 resp.result.chain，
@@ -3801,7 +3827,7 @@ class HumanCorePlugin(WebApiMixin, ContextMixin, CommandMixin, TickerMixin, Repl
                         from .amo_core.response_content import has_reasoning_payload as _has_rsn_payload
                     except Exception:
                         from amo_core.response_content import has_reasoning_payload as _has_rsn_payload  # type: ignore
-                    if _has_rsn_payload(resp):
+                    if _rsn_chain_removed or _has_rsn_payload(resp):
                         event.set_extra("amo_llm_blocked", True)
                         for _attr_r in ("completion_text", "text", "content",
                                         "reasoning_content", "reasoning", "thinking",
