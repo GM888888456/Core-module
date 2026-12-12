@@ -222,6 +222,9 @@ def test_gate_wired_and_history_format_changed():
     source = open(os.path.join(root, "main.py"), encoding="utf-8").read()
     assert "should_drop_internal_note" in source
     assert "is_ambient_group_turn" in source
+    assert "strip_reasoning_chains" in source
+    assert "reasoning_only_payload" in source
+    assert "early_sanitizer_error" in source
     start = source.index("def _flatten_self_history")
     end = source.index("def _turn_ledger_path", start)
     body = source[start:end]
