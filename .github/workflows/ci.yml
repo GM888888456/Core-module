@@ -27,6 +27,11 @@ jobs:
       - name: Import smoke test (src layout)
         run: PYTHONPATH=src python -c "import nucleus; from nucleus import domains, terminal; print('import ok:', sorted(domains.DOMAIN_REGISTRY))"
 
+      - name: Check dashboard JavaScript syntax
+        run: |
+          find plugins/DeepSeek_Harness_Amo -path '*/views/dashboard/*.js' -print0 |
+            xargs -0 -r -n1 node --check
+
       - name: Count collected tests
         id: count
         run: |
