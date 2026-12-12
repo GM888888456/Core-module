@@ -1079,3 +1079,110 @@ html[data-theme="dark"] {
   .theme-toggle { min-width: 40px; min-height: 40px; }
   button, [role="button"] { touch-action: manipulation; }
 }
+
+
+/* ============================================================
+   纯色 UI 统一层（2026-12-12）
+   规则：只使用不透明纯色；不使用渐变、半透明叠色或装饰性光效。
+   亮/暗主题均保持相同的信息层级与组件对比度。
+   ============================================================ */
+:root {
+  --t-canvas: #f4f5f6;
+  --t-surface: #ffffff;
+  --t-surface-soft: #f7f8f9;
+  --t-surface-sunken: #eef0f2;
+  --t-line: #e6e8eb;
+  --t-line-firm: #d5d9de;
+  --t-text: #20242a;
+  --t-text-soft: #626b75;
+  --t-text-faint: #89919a;
+  --t-accent: #16a765;
+  --t-accent-hover: #128b54;
+  --t-accent-quiet: #e5f5ec;
+  --accent-ring: #b9e6cd;
+  --t-ok: #168653;
+  --t-ok-quiet: #e5f4ec;
+  --t-risk: #d94343;
+  --t-risk-quiet: #fbeaea;
+  --t-warn: #a86612;
+  --t-warn-quiet: #fbf1df;
+  --t-info: #4267a8;
+  --t-info-quiet: #eaf0fa;
+  --t-focus: #128b54;
+  --t-scrim: #343a40;
+  --canvas-grid: #dfe3e7;
+  --canvas-axis: #cfd5db;
+  --canvas-label: #626b75;
+  --canvas-fill: #d9efe3;
+  --photo-state-bg: #ffffff;
+}
+html[data-theme="dark"] {
+  --t-canvas: #17191c;
+  --t-surface: #222529;
+  --t-surface-soft: #292d32;
+  --t-surface-sunken: #30353b;
+  --t-line: #343a41;
+  --t-line-firm: #48515a;
+  --t-text: #f0f2f4;
+  --t-text-soft: #b2bac2;
+  --t-text-faint: #858f99;
+  --t-accent: #35bd7d;
+  --t-accent-hover: #55ce94;
+  --t-accent-quiet: #233d31;
+  --accent-ring: #35634b;
+  --t-ok: #52c58d;
+  --t-ok-quiet: #243d31;
+  --t-risk: #ff7777;
+  --t-risk-quiet: #482b2d;
+  --t-warn: #e6b45e;
+  --t-warn-quiet: #443824;
+  --t-info: #8eafe8;
+  --t-info-quiet: #29364c;
+  --t-focus: #55ce94;
+  --t-scrim: #090b0d;
+  --canvas-grid: #414850;
+  --canvas-axis: #363e46;
+  --canvas-label: #b2bac2;
+  --canvas-fill: #294a39;
+  --photo-state-bg: #222529;
+}
+
+/* 内容分区改为明确的纯色卡片，避免透明叠层与视觉粘连。 */
+.page-view { background: transparent; }
+.sect {
+  margin: 0 0 14px;
+  padding: 16px;
+  border: 1px solid var(--t-line);
+  border-radius: var(--r-lg);
+  background: var(--t-surface);
+}
+.sect:first-of-type { border-top: 1px solid var(--t-line); }
+.stat-grid, .kvg, .mb-sections {
+  border-color: var(--t-line);
+  background: var(--t-line);
+}
+.stat, .kvg > div, .mb-section { background: var(--t-surface); }
+.mb-section:hover, .row-line.clickable:hover { background: var(--t-surface-soft); }
+.input, .select, textarea.input, .rel2-row select, .rel2-row input {
+  background: var(--t-surface);
+}
+.seg { background: var(--t-surface-soft); }
+.seg button[aria-pressed="true"], .seg button.on { background: var(--t-surface); }
+.rel2-graph-frame { background: var(--t-surface-soft); }
+
+/* 纯色状态面：语义色只用于文字/标记，不叠加透明色块。 */
+.badge, .badge.accent, .badge.ok, .badge.risk, .badge.warn, .badge.info {
+  background: var(--t-surface-sunken);
+}
+.badge.accent { color: var(--t-accent); }
+.badge.ok { color: var(--t-ok); }
+.badge.risk { color: var(--t-risk); }
+.badge.warn { color: var(--t-warn); }
+.badge.info { color: var(--t-info); }
+
+@media (max-width: 760px) {
+  .page-host { padding: 12px 10px 18px; }
+  .sect { margin-bottom: 10px; padding: 13px; border-radius: 14px; }
+  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .topbar, header.topbar { background: var(--t-surface); }
+}
