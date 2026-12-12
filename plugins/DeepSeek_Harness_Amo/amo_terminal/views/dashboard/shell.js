@@ -26,13 +26,14 @@ window.AmoDash = (() => {
 
   /* ---------- 页面注册表 ---------- */
   const pages = new Map();     // id -> def {id, mount, refresh}
-  const mounted = new Set();   // 已 mount 的页 id
-  const assets = new Set();    // 已注入资源的页 id
+  const mounted = new Set();   // 已成功 mount 的页 id
+  const assets = new Set();    // CSS 与 JS 均成功加载的页 id
+  const assetLoads = new Map();// 正在加载的资源 Promise；失败后允许重试
   const hostOf = id => document.getElementById("page-" + id);
   let current = "";
 
   function register(def) {
-    if (!def || !def.id) return;
+    if (!def || !def.id || typeof def.mount !== "function") return;
     pages.set(def.id, def);
     // 预取过的脚本会在激活前就注册：当前页正好是它就直接挂
     if (current === def.id && !mounted.has(def.id)) mountPage(def);
@@ -43,32 +44,63 @@ window.AmoDash = (() => {
   }
 
   function injectAssets(id) {
-    if (assets.has(id)) return;
-    assets.add(id);
+    if (assets.has(id)) return Promise.resolve();
+    if (assetLoads.has(id)) return assetLoads.get(id);
+
     const {css, js} = assetFor(id);
     const link = document.createElement("link");
     link.rel = "stylesheet";
     link.href = css;
-    document.head.appendChild(link);
     const script = document.createElement("script");
     script.src = js;
     script.dataset.amoPage = id;
+
+    const loading = new Promise((resolve, reject) => {
+      let cssReady = false;
+      let jsReady = false;
+      let settled = false;
+      const finish = () => {
+        if (settled || !cssReady || !jsReady) return;
+        settled = true;
+        assets.add(id);
+        assetLoads.delete(id);
+        resolve();
+      };
+      const fail = (kind) => {
+        if (settled) return;
+        settled = true;
+        link.remove();
+        script.remove();
+        assetLoads.delete(id);
+        reject(new Error("页面 " + id + " 的" + kind + "加载失败，请重试"));
+      };
+      link.onload = () => { cssReady = true; finish(); };
+      link.onerror = () => fail("样式");
+      script.onload = () => { jsReady = true; finish(); };
+      script.onerror = () => fail("脚本");
+    });
+
+    assetLoads.set(id, loading);
+    document.head.appendChild(link);
     document.body.appendChild(script);
+    return loading;
   }
 
   function mountPage(def) {
     const host = hostOf(def.id);
-    if (!host || mounted.has(def.id)) return;
-    mounted.add(def.id);
+    if (!host || mounted.has(def.id) || typeof def.mount !== "function") return false;
     try {
       def.mount(host, {api, toast, confirm: confirmDialog, esc, num, money, when, go});
+      mounted.add(def.id);
     } catch (error) {
       console.warn("[amo-dash] 页面挂载失败：" + def.id, error);
       host.textContent = "页面加载失败：" + (error && error.message ? error.message : error);
+      return false;
     }
     if (typeof def.refresh === "function") {
       try { def.refresh(); } catch (error) { console.warn("[amo-dash] refresh 失败", error); }
     }
+    return true;
   }
 
   function navMeta(id) {
@@ -104,14 +136,23 @@ window.AmoDash = (() => {
         titleEl.appendChild(small);
       }
     }
-    injectAssets(id);
-    // 脚本可能还在下载：注册到达时 register() 会补挂，这里再轮询两次兜底
-    const tryMount = () => {
+    injectAssets(id).then(() => {
+      // 预取脚本可能已注册；若未注册则视为资源不完整，避免页面永久空白。
+      if (current !== id || mounted.has(id)) return;
       const def = pages.get(id);
-      if (def && !mounted.has(id)) mountPage(def);
-    };
-    setTimeout(tryMount, 0);
-    setTimeout(tryMount, 400);
+      if (def) mountPage(def);
+      else {
+        const host = hostOf(id);
+        if (host) host.textContent = "页面脚本已加载，但没有注册页面入口，请刷新后重试。";
+      }
+    }).catch((error) => {
+      console.warn("[amo-dash] 页面资源加载失败：" + id, error);
+      if (current === id) {
+        const host = hostOf(id);
+        if (host) host.textContent = error.message || "页面加载失败，请重试。";
+        toast(error.message || "页面加载失败，请重试。", true);
+      }
+    });
     if (window.AmoPageMotion) {
       const host = hostOf(id);
       if (host) window.AmoPageMotion.paintPage(host, id, () => {});
@@ -136,7 +177,11 @@ window.AmoDash = (() => {
         if (!entry.isIntersecting) return;
         const id = entry.target.dataset.page;
         observer.unobserve(entry.target);
-        idle(() => { if (!assets.has(id)) injectAssets(id); });
+        idle(() => {
+          if (!assets.has(id)) injectAssets(id).catch((error) => {
+            console.warn("[amo-dash] 页面预取失败：" + id, error);
+          });
+        });
       });
     }, {rootMargin: "140px 0px"});
     buttons.forEach((button) => observer.observe(button));
