@@ -17,6 +17,7 @@
     st = {sections: [], items: {}, active: "", history: [], shown: 0, status: null,
       histQ: "", histDir: "", histView: []};
     const FINANCE = ctx.api.plugins.FINANCE_PLUGIN;
+    const requestSeq = {status: 0, assets: 0, bank: 0, history: 0, credit: 0};
     host.innerHTML =
       '<div class="panel-head">'
       + '<span class="ph-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4z"/></svg></span>'
@@ -92,8 +93,10 @@
 
     /* ---- 账本快照 ---- */
     async function loadStatus() {
+      const requestId = ++requestSeq.status;
       try {
         const res = await ctx.api.callPlugin(FINANCE, "status");
+        if (requestId !== requestSeq.status) return;
         const data = (res && res.data) || res || {};
         st.status = data;
         setStat("mbStatBalance", data.balance != null ? ctx.api.money(data.balance) : "—", "accent");
@@ -105,6 +108,7 @@
         setStat("mbStatOwed", data.owed_to_user != null ? ctx.api.money(data.owed_to_user) : "—");
         renderFlowBand();
       } catch (error) {
+        if (requestId !== requestSeq.status) return;
         setStat("mbStatBalance", "读取失败");
       }
     }
@@ -136,9 +140,11 @@
 
     /* ---- 资产（终端 /owned：车/房全款开关） ---- */
     async function loadAssets() {
+      const requestId = ++requestSeq.assets;
       const box = host.querySelector("#mbAssets");
       try {
         const res = await ctx.api.call("owned");
+        if (requestId !== requestSeq.assets) return;
         const data = (res && res.data) || res || {};
         const row = (label, on, key, desc) => {
           const el = document.createElement("div");
@@ -170,16 +176,19 @@
         box.appendChild(row("车子", data.car, "car", data.persona_car || ""));
         box.appendChild(row("房子", data.house, "house", data.persona_house || ""));
       } catch (error) {
+        if (requestId !== requestSeq.assets) return;
         box.innerHTML = '<div class="empty">资产读取失败：' + ctx.api.esc(error.message || error) + '</div>';
       }
     }
 
     /* ---- 分区 master-detail ---- */
     async function loadBank() {
+      const requestId = ++requestSeq.bank;
       const box = host.querySelector("#mbSections");
       box.innerHTML = '<div class="empty loading-dots">读取中</div>';
       try {
         const res = await ctx.api.callPlugin(FINANCE, "bank");
+        if (requestId !== requestSeq.bank) return;
         const data = (res && res.data) || res || {};
         st.sections = Array.isArray(data.sections) ? data.sections : [];
         st.items = data.items || {};
@@ -216,6 +225,7 @@
           renderDetail(st.active);
         }
       } catch (error) {
+        if (requestId !== requestSeq.bank) return;
         box.innerHTML = '<div class="empty">银行分区读取失败：' + ctx.api.esc(error.message || error)
           + '<br/><span class="sub">确认「智慧幻方：银行」插件已启用</span></div>';
       }
@@ -248,15 +258,18 @@
     /* ---- 流水（分批渲染，IntersectionObserver 哨兵） ---- */
     let historyObserver = null;
     async function loadHistory() {
+      const requestId = ++requestSeq.history;
       const box = host.querySelector("#mbHistoryList");
       box.innerHTML = '<div class="empty loading-dots">读取中</div>';
       try {
         const res = await ctx.api.callPlugin(FINANCE, "history");
+        if (requestId !== requestSeq.history) return;
         const data = (res && res.data) || res || {};
         st.history = Array.isArray(data.items) ? data.items : [];
         host.querySelector("#mbHistorySub").textContent = "共 " + st.history.length + " 笔（倒序）";
         applyHistFilter();
       } catch (error) {
+        if (requestId !== requestSeq.history) return;
         box.innerHTML = '<div class="empty">流水读取失败：' + ctx.api.esc(error.message || error) + '</div>';
       }
     }
@@ -339,6 +352,7 @@
 
     /* ---- 信贷试算 ---- */
     host.querySelector("#mbCreditGo").addEventListener("click", async () => {
+      const requestId = ++requestSeq.credit;
       const box = host.querySelector("#mbCreditResult");
       box.innerHTML = '<div class="empty loading-dots">试算中</div>';
       try {
@@ -350,6 +364,7 @@
           debt: Number(host.querySelector("#mbCreditDebt").value || 52),
           collateral: Number(host.querySelector("#mbCreditCover").value || 1.2),
         });
+        if (requestId !== requestSeq.credit) return;
         const data = (res && res.data) || res || {};
         const plan = data.plan || {};
         const kvRow = (k, v) => '<div class="row-line"><span class="grow sub">' + ctx.api.esc(k)
@@ -367,6 +382,7 @@
           + (Array.isArray(data.conditions) && data.conditions.length ? kvRow("条件", data.conditions.join("；")) : "")
           + '</div></div>';
       } catch (error) {
+        if (requestId !== requestSeq.credit) return;
         box.innerHTML = '<div class="empty">试算失败：' + ctx.api.esc(error.message || error) + '</div>';
       }
     });
