@@ -152,6 +152,12 @@ def strip_reasoning_chains(resp):
             chain = getattr(owner, attr, None)
         except Exception:
             continue
+        # 2026-12-13：owner 自身可能就是推理链组件（type=reasoning，无内层 list），
+        # 此时清空其内层 chain 列表（契约：resp.result.chain == []），防漏网。
+        if _chain_is_reasoning(owner) and not _chain_is_reasoning(chain):
+            setattr(owner, "chain", [])
+            removed += 1
+            continue
         if _chain_is_reasoning(chain):
             setattr(owner, attr, [])
             removed += 1
