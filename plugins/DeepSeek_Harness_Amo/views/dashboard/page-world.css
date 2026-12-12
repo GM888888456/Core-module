@@ -184,3 +184,18 @@ button.stat.w-kpi .sub { white-space: normal; }
   .wsn-list button, button.stat.w-kpi, .w-link, .w-chip { transition: none; }
   button.stat.w-kpi:active { transform: none; }
 }
+
+/* 纯色总览：互联卡、子导航和指标交互统一实体表面。 */
+.world-subnav { background: var(--t-surface); border-color: var(--t-line); }
+.w-link { background: var(--t-surface); border-color: var(--t-line); }
+.w-side, .w-body { background: var(--t-surface-soft); border-color: var(--t-line); }
+.w-tag { background: var(--t-accent-quiet); }
+button.stat.w-kpi { background: var(--t-surface); }
+button.stat.w-kpi:hover { background: var(--t-accent-quiet); }
+.w-chip { background: var(--t-surface); }
+.w-chip:hover { background: var(--t-surface-soft); }
+@media (max-width: 700px) {
+  .w-links { grid-template-columns: minmax(0, 1fr); }
+  .w-link { padding: 13px; }
+  .w-sides { gap: 6px; }
+}
