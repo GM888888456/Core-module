@@ -58,3 +58,5 @@
 - 旧终端面板因此获得统一插件已有的微信式灰底/白卡、绿色强调色、圆角令牌，以及窄屏底部 TabBar 和 safe-area 适配。
 - 保留根 shell 官方宿主 iframe 的 API bridge fallback；没有用旧 shell 覆盖新 shell，也没有改变页面 API 或业务模块行为。
 - CSS 兼容性测试现验证两份 CSS 的行内容完全可对齐；dashboard JS 语法与资源测试 CI 已通过。
+
+- 补充测试要求统一插件与旧终端基础 CSS 字节级完全一致，并锁定微信绿 `#07c160`、760px 竖屏底部导航及 safe-area 适配。
