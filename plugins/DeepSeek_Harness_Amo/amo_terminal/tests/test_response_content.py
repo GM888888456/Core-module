@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from amo_core.response_content import (  # noqa: E402
     extract_user_visible_content,
+    has_reasoning_payload,
     is_ambient_group_turn,
     is_bracket_only_text,
     should_drop_internal_note,
@@ -67,6 +68,36 @@ def test_extract_result_chain():
 def test_extract_reasoning_chain_is_ignored():
     resp = Resp(result_chain=Chain("内部推理", chain_type="reasoning"))
     assert extract_user_visible_content(resp) == ""
+
+
+def test_nested_result_reasoning_chain_is_never_exposed():
+    resp = Resp(result=SimpleNamespace(chain=Chain("内部思考", chain_type="reasoning")))
+    assert extract_user_visible_content(resp) == ""
+    assert has_reasoning_payload(resp) is True
+
+
+def test_nested_result_content_chain_is_extracted():
+    resp = Resp(result=SimpleNamespace(chain=Chain("正常回答")))
+    assert extract_user_visible_content(resp) == "正常回答"
+    assert has_reasoning_payload(resp) is False
+
+
+def test_mixed_nested_chain_skips_reasoning_components():
+    resp = Resp(result=SimpleNamespace(chain=[
+        Chain("不应发送", chain_type="reasoning"),
+        SimpleNamespace(type="plain", text="这是正常回答"),
+    ]))
+    assert extract_user_visible_content(resp) == "这是正常回答"
+    assert has_reasoning_payload(resp) is True
+
+
+def test_reasoning_payload_does_not_hide_separate_final_answer():
+    resp = Resp(
+        completion_text="最终回答",
+        reasoning_content="内部思考",
+    )
+    assert extract_user_visible_content(resp) == "最终回答"
+    assert has_reasoning_payload(resp) is True
 
 
 def test_extract_tool_call_without_text_returns_empty():
