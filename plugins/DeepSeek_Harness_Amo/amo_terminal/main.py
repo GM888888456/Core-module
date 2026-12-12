@@ -3837,6 +3837,11 @@ class HumanCorePlugin(WebApiMixin, ContextMixin, CommandMixin, TickerMixin, Repl
                                     setattr(resp, _attr_r, "")
                             except Exception:
                                 pass
+                        try:
+                            if hasattr(resp, "result_chain"):
+                                resp.result_chain = []
+                        except Exception:
+                            pass
                         _res_r = getattr(resp, "result", None)
                         if _res_r is not None and hasattr(_res_r, "chain"):
                             try:
