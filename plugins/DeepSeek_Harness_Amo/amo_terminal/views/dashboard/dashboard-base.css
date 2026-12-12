@@ -951,3 +951,123 @@ html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="
   animation-duration: .01ms !important;
   transition-duration: .01ms !important;
 }
+/* ============================================================
+   微信风格皮肤（2026-12-11，用户要求：像 WeChat 的 UI + 圆角做足）
+   只改颜色令牌与形状，不动布局结构；删掉本段即回滚。
+   ============================================================ */
+:root {
+  /* 微信配色：灰底画布 + 白卡片 + 微信绿强调 */
+  --t-canvas: #ededed;
+  --t-surface: #ffffff;
+  --t-surface-soft: rgba(0, 0, 0, .025);
+  --t-surface-sunken: rgba(0, 0, 0, .04);
+  --t-line: rgba(0, 0, 0, .06);
+  --t-line-firm: rgba(0, 0, 0, .12);
+  --t-text: #191919;
+  --t-text-soft: #7a7e83;
+  --t-text-faint: #b2b2b2;
+  --t-accent: #07c160;
+  --t-accent-hover: #06ad56;
+  --t-accent-quiet: rgba(7, 193, 96, .09);
+  --accent-ring: rgba(7, 193, 96, .25);
+  --t-ok: #07c160;
+  --t-ok-quiet: rgba(7, 193, 96, .10);
+  --t-risk: #fa5151;
+  --t-risk-quiet: rgba(250, 81, 81, .08);
+  --t-warn: #fa9d3b;
+  --t-warn-quiet: rgba(250, 157, 59, .10);
+  --t-info: #576b95;
+  --t-info-quiet: rgba(87, 107, 149, .09);
+  --t-focus: #07c160;
+  /* 圆角统一加大一档，微信感 */
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 18px;
+}
+html[data-theme="dark"] {
+  --t-canvas: #111111;
+  --t-surface: #1e1e1e;
+  --t-surface-soft: rgba(237, 237, 237, .04);
+  --t-surface-sunken: rgba(237, 237, 237, .07);
+  --t-line: rgba(237, 237, 237, .08);
+  --t-line-firm: rgba(237, 237, 237, .16);
+  --t-text: #ededed;
+  --t-text-soft: #a8a8a8;
+  --t-text-faint: #7a7a7a;
+  --t-accent: #06c15e;
+  --t-accent-hover: #4cd964;
+  --t-accent-quiet: rgba(6, 193, 94, .14);
+  --accent-ring: rgba(6, 193, 94, .30);
+  --t-ok: #4cd964;
+  --t-ok-quiet: rgba(76, 217, 100, .12);
+  --t-risk: #ff6b6b;
+  --t-risk-quiet: rgba(255, 107, 107, .10);
+  --t-warn: #ffb84d;
+  --t-warn-quiet: rgba(255, 184, 77, .10);
+  --t-info: #8492b4;
+  --t-info-quiet: rgba(132, 146, 180, .10);
+  --t-focus: #06c15e;
+}
+/* 微信式层次：灰画布上浮白卡片，圆角容器 */
+.page-view, .sect, .mc-table-wrap, .row-list, .mb-sections {
+  background: var(--t-surface);
+}
+.btn, .input, .form-field, .chip, .seg { border-radius: 10px; }
+.btn { box-shadow: none; }
+.mini-bar, .mini-bars, .pager, .kvg { border-radius: 6px; }
+.rail-link { border-radius: 10px; }
+
+/* ---- 微信竖屏壳（2026-12-11 用户要求：竖屏微信感）----
+   窄屏：左图标栏 → 微信式底部 TabBar；顶栏收敛单行；内容通栏。
+   宽屏布局不受影响。 */
+@media (max-width: 760px) {
+  #homeShell { display: block; }
+  nav.rail {
+    position: fixed;
+    left: 0; right: 0; bottom: 0; top: auto;
+    width: auto;
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: space-around;
+    gap: 0;
+    border-left: none;
+    border-top: 1px solid var(--t-line);
+    background: var(--t-surface);
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+    z-index: 60;
+  }
+  nav.rail .rail-brand,
+  nav.rail .rail-foot,
+  nav.rail .rail-note,
+  nav.rail .shell-nav-title { display: none; }
+  nav.rail .shell-nav-group { display: contents; }
+  nav.rail .rail-link {
+    flex: 1 1 0;
+    min-width: 0;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 2px;
+    padding: 6px 2px;
+    font-size: 10px;
+    line-height: 1.2;
+    border-radius: 10px;
+  }
+  .shell-body {
+    margin-left: 0 !important;
+    padding-bottom: calc(76px + env(safe-area-inset-bottom)) !important;
+  }
+  header.topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    padding: 10px 12px;
+  }
+  .topbar-title {
+    font-size: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .topbar-title .ph-sub, .topbar-title small { display: none; }
+}
