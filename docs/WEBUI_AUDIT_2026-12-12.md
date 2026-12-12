@@ -9,7 +9,7 @@
 
 ## 已确认的问题
 
-1. 根面板 `plugins/DeepSeek_Harness_Amo/views/dashboard/index.html` 与 `amo_terminal/views/dashboard/index.html` 内容完全相同（相同 Git blob），但各自的 `shell.js` 和 `dashboard-base.css` 已经分叉。根 shell 为 587 行、终端 shell 为 557 行；根 CSS 为 1,074 行、终端 CSS 为 953 行。相同 HTML 加不同运行时/样式会导致行为与视觉逐步漂移。
+1. 根面板 `plugins/DeepSeek_Harness_Amo/views/dashboard/index.html` 与 `amo_terminal/views/dashboard/index.html` 内容完全相同（相同 Git blob），但各自的 `shell.js` 和 `dashboard-base.css` 有差异。根 shell 为 587 行、终端 shell 为 557 行；根 CSS 为 1,074 行、终端 CSS 为 953 行。差异并非全部是随机漂移：根 shell 新增了官方宿主 iframe（opaque origin）下的父页 API bridge 回退，根 CSS 则是终端 CSS 的严格超集（终端 953 行全部相同，根文件额外 121 行）。不能盲目用一份覆盖另一份，需先明确统一插件与旧终端独立插件的运行环境。
 2. 五个子系统各自保留 dashboard 资源，部分页面拥有独立结构和样式；没有统一、明确的共享设计系统与组件契约。
 3. 面板资源已经有懒加载、页面级 JS/CSS、统一 API bridge 等良好基础，不应推倒重写；应保留现有 API、配置文件名、插件注册名、数据目录和兼容符号链接。
 4. 当前最新提交将五个插件融合为统一模块。此时直接全量重写 WebUI 会把目录融合、API 接线和视觉重构混在一起，回归风险很高。
@@ -37,3 +37,8 @@
 - 不改旧插件注册名、API 路径、请求/响应字段和权限范围。
 - 不在没有验证的情况下删除兼容链接或历史面板。
 - 不把数据库快照或真实用户数据提交到公开仓库。
+
+
+## 差异复核补充
+
+已逐行比对根 dashboard 与 `amo_terminal` 旧面板资源：根 CSS 完整包含终端 CSS，额外 121 行；根 shell 在原实现上增加官方宿主 iframe 的父页 API bridge 认证回退（本轮 2026-12-12 新增），并有少量配套调整。该差异有明确兼容目的，不能当作纯重复代码直接删除。后续应将“统一插件宿主”和“旧终端独立宿主”定义为两个明确运行目标，再决定是否用共享基础层 + 宿主适配器替代双份 shell。
