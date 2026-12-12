@@ -140,6 +140,37 @@ def has_reasoning_payload(resp):
     return False
 
 
+def strip_reasoning_chains(resp):
+    """就地从宿主结果链移除 reasoning 组件，防止框架绕过文本提取直接发送。"""
+    if resp is None or isinstance(resp, str):
+        return 0
+    removed = 0
+    for owner, attr in ((resp, "result_chain"), (getattr(resp, "result", None), "chain")):
+        if owner is None:
+            continue
+        try:
+            chain = getattr(owner, attr, None)
+        except Exception:
+            continue
+        if _chain_is_reasoning(chain):
+            try:
+                setattr(owner, attr, [])
+                removed += 1
+            except Exception:
+                pass
+            continue
+        if isinstance(chain, (list, tuple)):
+            kept = [part for part in chain if not _part_is_reasoning(part)]
+            count = len(chain) - len(kept)
+            if count:
+                try:
+                    setattr(owner, attr, kept)
+                    removed += count
+                except Exception:
+                    pass
+    return removed
+
+
 def extract_user_visible_content(resp):
     """只取用户可见正文；推理通道一律不读。返回值永远是 str。"""
     if resp is None:
@@ -211,6 +242,7 @@ __all__ = [
     "REASONING_ATTRS",
     "extract_user_visible_content",
     "has_reasoning_payload",
+    "strip_reasoning_chains",
     "is_bracket_only_text",
     "should_drop_internal_note",
     "is_ambient_group_turn",
