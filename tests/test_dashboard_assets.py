@@ -37,3 +37,13 @@ def test_dashboard_entrypoints_reference_existing_shared_assets():
         for page in ("profile", "mood", "world", "memory", "life", "photo",
                      "bank", "company", "hospital", "relations", "host"):
             assert (dashboard / f"page-{page}.js").is_file(), f"{dashboard}: missing page-{page}.js"
+
+
+def test_both_dashboards_share_wechat_palette_and_mobile_safe_area():
+    unified = (UNIFIED / "dashboard-base.css").read_text(encoding="utf-8")
+    legacy = (LEGACY_TERMINAL / "dashboard-base.css").read_text(encoding="utf-8")
+    for css in (unified, legacy):
+        assert "--t-accent: #07c160" in css
+        assert "@media (max-width: 760px)" in css
+        assert "env(safe-area-inset-bottom)" in css
+        assert "nav.rail .rail-link" in css
