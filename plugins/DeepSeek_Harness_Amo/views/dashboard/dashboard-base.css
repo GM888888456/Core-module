@@ -1071,3 +1071,11 @@ html[data-theme="dark"] {
   }
   .topbar-title .ph-sub, .topbar-title small { display: none; }
 }
+
+/* iOS Safari: safe-area top inset and 16px controls prevent viewport zoom on focus. */
+@media (max-width: 760px) {
+  header.topbar { padding-top: calc(10px + env(safe-area-inset-top)); }
+  input, select, textarea { font-size: 16px !important; }
+  .theme-toggle { min-width: 40px; min-height: 40px; }
+  button, [role="button"] { touch-action: manipulation; }
+}
