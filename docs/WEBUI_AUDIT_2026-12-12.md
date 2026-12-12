@@ -60,3 +60,5 @@
 - CSS 兼容性测试现验证两份 CSS 的行内容完全可对齐；dashboard JS 语法与资源测试 CI 已通过。
 
 - 补充测试要求统一插件与旧终端基础 CSS 字节级完全一致，并锁定微信绿 `#07c160`、760px 竖屏底部导航及 safe-area 适配。
+
+- 最终 CI run `48968573728` 已通过，覆盖 import smoke、dashboard JavaScript 语法、HTML/CSS 一致性、WeChat 配色和 safe-area 测试。
