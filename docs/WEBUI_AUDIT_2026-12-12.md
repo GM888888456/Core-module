@@ -50,3 +50,11 @@
 - 在 Core-module CI 中加入 dashboard JavaScript 语法检查，覆盖统一插件与旧终端两套 `views/dashboard/*.js`。
 - 2026-12-12 工作分支 CI 已通过：导入 smoke test、全部 dashboard JS 语法检查、资源兼容性测试。
 - 未更改线上 dashboard 行为、API、插件注册名或用户数据；本轮只增加回归测试和 CI 门禁。
+
+
+## 第三轮：统一 WeChat 风格基础层
+
+- 已将统一插件 dashboard 的完整基础样式同步到旧 `amo_terminal` dashboard。两者仍使用各自的 shell.js（保留宿主差异），但共享 HTML 与基础 CSS 现在完全一致。
+- 旧终端面板因此获得统一插件已有的微信式灰底/白卡、绿色强调色、圆角令牌，以及窄屏底部 TabBar 和 safe-area 适配。
+- 保留根 shell 官方宿主 iframe 的 API bridge fallback；没有用旧 shell 覆盖新 shell，也没有改变页面 API 或业务模块行为。
+- CSS 兼容性测试现验证两份 CSS 的行内容完全可对齐；dashboard JS 语法与资源测试 CI 已通过。
