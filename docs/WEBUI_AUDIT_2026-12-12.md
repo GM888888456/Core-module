@@ -1,0 +1,39 @@
+# WebUI 结构审计与修复路线（2026-12-12）
+
+## 当前基线
+
+- 仓库：`GM888888456/Core-module`，分支基线：`main`，审计提交：`87e210a266384a63d62d149852675c6c0a04635c`。
+- 统一插件入口：`plugins/DeepSeek_Harness_Amo/`。
+- API 契约：`docs/API_unified_module.md`。
+- 五个子系统：`amo_terminal`、`amo_relationship`、`amo_market`、`amo_medical`、`amo_finance`。
+
+## 已确认的问题
+
+1. 根面板 `plugins/DeepSeek_Harness_Amo/views/dashboard/index.html` 与 `amo_terminal/views/dashboard/index.html` 内容完全相同（相同 Git blob），但各自的 `shell.js` 和 `dashboard-base.css` 已经分叉。根 shell 为 587 行、终端 shell 为 557 行；根 CSS 为 1,074 行、终端 CSS 为 953 行。相同 HTML 加不同运行时/样式会导致行为与视觉逐步漂移。
+2. 五个子系统各自保留 dashboard 资源，部分页面拥有独立结构和样式；没有统一、明确的共享设计系统与组件契约。
+3. 面板资源已经有懒加载、页面级 JS/CSS、统一 API bridge 等良好基础，不应推倒重写；应保留现有 API、配置文件名、插件注册名、数据目录和兼容符号链接。
+4. 当前最新提交将五个插件融合为统一模块。此时直接全量重写 WebUI 会把目录融合、API 接线和视觉重构混在一起，回归风险很高。
+
+## 修复目标
+
+- 选定唯一 dashboard shell、主题令牌、导航、通知/确认、请求桥接和错误呈现作为公共基线。
+- 五个业务模块保留独立页面入口和领域逻辑；共享布局与组件通过稳定契约复用。
+- 逐步消除根面板与 `amo_terminal` 的重复页面副本，或明确其中一个为生成/发布产物，禁止手工双份维护。
+- 统一响应式断点、表单控件、空态/加载/错误态、危险操作确认、键盘可访问性。
+- API 路由和字段以当前服务端实现与 `docs/API_unified_module.md` 为准，不因 UI 整理改动数据语义。
+
+## 实施顺序
+
+1. 建立页面/脚本/样式资源清单，记录各子系统入口、静态资源路径、注册名和 API 前缀。
+2. 对比根 dashboard 与终端 dashboard 的 shell/CSS 差异，确认每一项差异的实际用途，再收敛到单一公共实现。
+3. 提取公共 tokens、shell、导航、API bridge、表格/表单/弹窗/通知组件；领域页面继续独立懒加载。
+4. 逐个迁移 Finance、Relationship、Medical、Market，最后迁移 Terminal；每迁移一个模块就验证其 API 路由、权限、缓存失效和移动端布局。
+5. 增加静态资源完整性检查与浏览器端冒烟测试，确保打包后的插件能加载所有资源。
+6. 删除重复文件必须等所有引用、打包路径和回滚点都验证后再做。
+
+## 不做的事
+
+- 不覆盖用户配置、插件数据目录或 SQLite 文件。
+- 不改旧插件注册名、API 路径、请求/响应字段和权限范围。
+- 不在没有验证的情况下删除兼容链接或历史面板。
+- 不把数据库快照或真实用户数据提交到公开仓库。
