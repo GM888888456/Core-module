@@ -3791,7 +3791,85 @@ class HumanCorePlugin(WebApiMixin, ContextMixin, CommandMixin, TickerMixin, Repl
                 _san_group_e = not bool(event.is_private_chat())
             except Exception:
                 _san_group_e = True
+            # 先从宿主最终发送链中物理移除 reasoning 组件；仅过滤提取文本不够，
+            # 因为 AstrBot 后续可能直接发送 resp.result.chain。
+            _rsn_chain_removed = 0
+            try:
+                try:
+                    from .amo_core.response_content import strip_reasoning_chains as _strip_rsn_chains
+                except Exception:
+                    from amo_core.response_content import strip_reasoning_chains as _strip_rsn_chains  # type: ignore
+                _rsn_chain_removed = _strip_rsn_chains(resp)
+                if _rsn_chain_removed:
+                    logger.warning("[OUTPUT_SANITIZER] stage=llm_response removed_reasoning_chain_parts=%d",
+                                   _rsn_chain_removed)
+            except Exception as _rsn_strip_exc:
+                logger.warning("[OUTPUT_SANITIZER] stage=llm_response action=SILENT reason=reasoning_chain_strip_error type=%s",
+                               type(_rsn_strip_exc).__name__)
+                try:
+                    event.set_extra("amo_llm_blocked", True)
+                except Exception:
+                    pass
+                try:
+                    if hasattr(resp, "result_chain"):
+                        resp.result_chain = []
+                except Exception:
+                    pass
+                _res_strip = getattr(resp, "result", None)
+                if _res_strip is not None and hasattr(_res_strip, "chain"):
+                    try:
+                        _res_strip.chain = []
+                    except Exception:
+                        pass
+                return
             _san_raw_e = self._visible_text(resp)
+            if not _san_raw_e:
+                # 部分 AstrBot 版本把 reasoning 链放在 resp.result.chain，
+                # 而不是 resp.result_chain。正文为空但存在推理载荷时必须静默，
+                # 否则框架仍可能沿用原始 result.chain 把它发进群聊。
+                try:
+                    try:
+                        from .amo_core.response_content import has_reasoning_payload as _has_rsn_payload
+                    except Exception:
+                        from amo_core.response_content import has_reasoning_payload as _has_rsn_payload  # type: ignore
+                    if _rsn_chain_removed or _has_rsn_payload(resp):
+                        event.set_extra("amo_llm_blocked", True)
+                        for _attr_r in ("completion_text", "text", "content",
+                                        "reasoning_content", "reasoning", "thinking",
+                                        "redacted_thinking"):
+                            try:
+                                if hasattr(resp, _attr_r):
+                                    setattr(resp, _attr_r, "")
+                            except Exception:
+                                pass
+                        try:
+                            if hasattr(resp, "result_chain"):
+                                resp.result_chain = []
+                        except Exception:
+                            pass
+                        _res_r = getattr(resp, "result", None)
+                        if _res_r is not None and hasattr(_res_r, "chain"):
+                            try:
+                                _res_r.chain = []
+                            except Exception:
+                                pass
+                        logger.warning("[OUTPUT_SANITIZER] stage=llm_response action=SILENT reason=reasoning_only_payload")
+                        return
+                except Exception as _rsn_payload_exc:
+                    # 安全判定异常不能放行未识别的内部通道。
+                    logger.warning("[OUTPUT_SANITIZER] stage=llm_response action=SILENT reason=reasoning_guard_error type=%s",
+                                   type(_rsn_payload_exc).__name__)
+                    try:
+                        event.set_extra("amo_llm_blocked", True)
+                    except Exception:
+                        pass
+                    _res_r = getattr(resp, "result", None)
+                    if _res_r is not None and hasattr(_res_r, "chain"):
+                        try:
+                            _res_r.chain = []
+                        except Exception:
+                            pass
+                    return
             if _san_raw_e:
                 _san_res_e = _sanitize_early(_san_raw_e, group=_san_group_e)
                 _log_san_early(_san_res_e, stage="llm_response")
@@ -3821,7 +3899,26 @@ class HumanCorePlugin(WebApiMixin, ContextMixin, CommandMixin, TickerMixin, Repl
                         except Exception:
                             pass
         except Exception as _san_early_exc:
-            logger.debug("[amo] 出口清洗（early）失败，沿用原文: %s" % _san_early_exc)
+            # 安全出口清洗异常时绝不 fail-open；清空框架待发送链，宁可本轮不回复。
+            logger.warning("[OUTPUT_SANITIZER] stage=llm_response action=SILENT reason=early_sanitizer_error type=%s",
+                           type(_san_early_exc).__name__)
+            try:
+                event.set_extra("amo_llm_blocked", True)
+            except Exception:
+                pass
+            for _attr_fail in ("completion_text", "text", "content"):
+                try:
+                    if hasattr(resp, _attr_fail):
+                        setattr(resp, _attr_fail, "")
+                except Exception:
+                    pass
+            _res_fail = getattr(resp, "result", None)
+            if _res_fail is not None and hasattr(_res_fail, "chain"):
+                try:
+                    _res_fail.chain = []
+                except Exception:
+                    pass
+            return
 
         # 语义一致性与认知冲突静默监测（约束 5：只记录冲突日志，不修改人格回复）
         try:
