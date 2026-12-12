@@ -1186,3 +1186,8 @@ html[data-theme="dark"] {
   .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .topbar, header.topbar { background: var(--t-surface); }
 }
+
+/* 纯色约束补充：原生控件箭头不再使用渐变绘制，移除装饰性投影。 */
+.select { background-image: none; appearance: auto; }
+.rail-brand .dot { box-shadow: none; }
+#amoConfirm { box-shadow: none; }
