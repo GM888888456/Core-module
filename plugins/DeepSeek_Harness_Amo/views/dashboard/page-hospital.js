@@ -14,6 +14,7 @@
 
   function build(host, ctx) {
     st = {sections: [], items: {}, active: "", live: null};
+    const requestSeq = {hospital: 0, archive: 0};
     const MEDICAL = ctx.api.plugins.MEDICAL_PLUGIN;
     host.innerHTML =
       '<div class="panel-head">'
@@ -66,10 +67,12 @@
 
     /* ---- 总览 + live ---- */
     async function loadHospital() {
+      const requestId = ++requestSeq.hospital;
       const sectionsBox = host.querySelector("#mhSections");
       sectionsBox.innerHTML = '<div class="empty loading-dots">读取中</div>';
       try {
         const res = await ctx.api.callPlugin(MEDICAL, "hospital");
+        if (requestId !== requestSeq.hospital) return;
         const data = (res && res.data) || res || {};
         st.sections = Array.isArray(data.sections) ? data.sections : [];
         st.items = data.items || {};
@@ -89,6 +92,7 @@
         renderSections();
         renderFlow();
       } catch (error) {
+        if (requestId !== requestSeq.hospital) return;
         sectionsBox.innerHTML = '<div class="empty">医院数据读取失败：' + ctx.api.esc(error.message || error)
           + '<br/><span class="sub">确认「智慧幻方：医疗」插件已启用</span></div>';
         host.querySelector("#mhFlow").innerHTML = "";
@@ -334,10 +338,12 @@
 
     /* ---- 健康档案 ---- */
     async function loadHistory() {
+      const requestId = ++requestSeq.archive;
       const box = host.querySelector("#mhArchive");
       box.innerHTML = '<div class="empty loading-dots">读取中</div>';
       try {
         const res = await ctx.api.callPlugin(MEDICAL, "history");
+        if (requestId !== requestSeq.archive) return;
         const data = (res && res.data) || res || {};
         const items = Array.isArray(data.items) ? data.items : [];
         if (!items.length) {
@@ -352,15 +358,18 @@
             + ctx.api.esc(text) + '</span></div>';
         }).join("") + "</div>";
       } catch (error) {
+        if (requestId !== requestSeq.archive) return;
         box.innerHTML = '<div class="empty">就诊史读取失败：' + ctx.api.esc(error.message || error) + '</div>';
       }
     }
 
     async function loadMedicines() {
+      const requestId = ++requestSeq.archive;
       const box = host.querySelector("#mhArchive");
       box.innerHTML = '<div class="empty loading-dots">读取中</div>';
       try {
         const res = await ctx.api.callPlugin(MEDICAL, "medicines");
+        if (requestId !== requestSeq.archive) return;
         const data = (res && res.data) || res || {};
         const items = Array.isArray(data.items) ? data.items : [];
         if (!items.length) {
@@ -374,15 +383,18 @@
             + "</td><td>" + ctx.api.esc(item.price + " 元") + "</td><td>" + ctx.api.esc(item.kind || "")
             + "</td><td>" + ctx.api.esc(item.note || "") + "</td></tr>").join("") + "</table></div>";
       } catch (error) {
+        if (requestId !== requestSeq.archive) return;
         box.innerHTML = '<div class="empty">药价表读取失败：' + ctx.api.esc(error.message || error) + '</div>';
       }
     }
 
     async function loadPeriod() {
+      const requestId = ++requestSeq.archive;
       const box = host.querySelector("#mhArchive");
       box.innerHTML = '<div class="empty loading-dots">读取中</div>';
       try {
         const res = await ctx.api.callPlugin(MEDICAL, "period");
+        if (requestId !== requestSeq.archive) return;
         const data = (res && res.data) || res || {};
         const kv = (k, v) => '<div class="row-line"><span class="grow sub">' + ctx.api.esc(k)
           + '</span><span>' + ctx.api.esc(v == null ? "—" : String(v)) + '</span></div>';
@@ -395,6 +407,7 @@
           + kv("备注", data.note)
           + '</div><div class="sub" style="margin-top:6px">生理期数据正本在医疗插件；日程页也显示同一份。</div>';
       } catch (error) {
+        if (requestId !== requestSeq.archive) return;
         box.innerHTML = '<div class="empty">生理期读取失败：' + ctx.api.esc(error.message || error) + '</div>';
       }
     }
