@@ -42,4 +42,6 @@ def test_both_dashboards_share_wechat_palette_and_mobile_safe_area():
         assert "--t-accent: #07c160" in css
         assert "@media (max-width: 760px)" in css
         assert "env(safe-area-inset-bottom)" in css
+        assert "env(safe-area-inset-top)" in css
+        assert "font-size: 16px !important" in css
         assert "nav.rail .rail-link" in css
