@@ -193,3 +193,18 @@ html[data-theme="dark"] { --t-shadow-deep: 0 2px 6px rgba(0, 0, 0, .3), 0 18px 5
   color: var(--t-text-faint);
   min-width: 0;
 }
+
+/* 纯色关系视图：图谱容器与节点浮层使用实体表面，不使用投影。 */
+:root { --t-shadow-deep: none; }
+html[data-theme="dark"] { --t-shadow-deep: none; }
+.rel2-graph-frame { background: var(--t-surface-soft); border-color: var(--t-line); }
+.rel2-node-card { background: var(--t-surface); border: 1px solid var(--t-line-firm); box-shadow: none; }
+.rel2-tab.active { background: var(--t-accent-quiet); border-color: var(--accent-ring); }
+.rel2-group-card { background: var(--t-surface); }
+.rel2-row { border-color: var(--t-line); }
+.rel2-row select, .rel2-row input { background: var(--t-surface); }
+@media (max-width: 700px) {
+  .rel2-graph-frame canvas { height: min(420px, 62vh); }
+  .rel2-tabs { gap: 5px; }
+  .rel2-tab { min-height: 36px; padding: 7px 11px; }
+}
