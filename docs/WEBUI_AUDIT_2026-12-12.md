@@ -65,15 +65,16 @@
 
 - 进一步补齐 iOS 竖屏安全区：顶部栏计入 `safe-area-inset-top`，底部 TabBar 保留 `safe-area-inset-bottom`；移动端输入控件统一 16px，避免 Safari 聚焦缩放；主题按钮触控区域加大。
 
-## Unified module code duplication beyond the UI
+## 统一插件公共 helper 复核（2026-12-12）
 
-A Git-tree blob-hash inventory also found byte-identical cross-subsystem helpers in the merged plugin:
+当前融合仓库并非还没有公共层：`amo_terminal/amo_shared/` 已经承载了公共实现，包含 `chain.py`、`link.py`、`config_guard.py`、`config_watch.py` 和 `knowledge_link.py`。各领域包中的同名文件主要是兼容加载入口（shim），用于保留旧导入路径；不能把这些入口误判为多份独立业务实现，也不应直接删除。
 
-- `config_guard.py` and `knowledge_link.py` are repeated across the five domain packages.
-- `tools/check_version.py` is repeated across all five packages.
-- `chain.py`, `link.py`, and `config_watch.py` have multiple identical copies across Finance, Market, Medical, Terminal, and nested media/memory packages.
-- Shared logo and dashboard theme assets are duplicated in several package locations.
+本轮复核发现一个真实的融合接线缺口：部分 shim 及其生成器的 `_TERMINAL_DIRS` 只识别旧版独立插件目录名，没有识别融合包内部的 `amo_terminal` 目录。这样在统一插件目录结构下，shim 可能找不到 `amo_shared`，转而静默使用本地降级实现。已修复相关生成器和现有 shim，并新增 `tests/test_unified_shim_resolution.py`，验证 Finance、Terminal、嵌套媒体目录中的入口都能定位同一公共目录。
 
-The largest domain entry files are still substantial (Terminal `main.py` about 6,055 lines, Finance `main.py` about 3,437 lines, Medical `main.py` about 1,530 lines). This is a later maintainability target, but it should not be mixed into the dashboard styling change.
+仍存在的重复项：
 
-**Recommended next step:** introduce a small `amo_shared/` package for genuinely common helpers (configuration path resolution, API gateway/link client, version checks, config watch, and shared idempotency primitives). Keep compatibility shim modules at the old import paths so existing relative-import fallbacks and standalone plugin loading continue to work. Consolidate one helper family at a time with import smoke tests for each sub-package and unified plugin lifecycle tests. Do not merge domain-specific business rules into the shared package.
+- `tools/check_version.py` 在多个领域包中保持相同内容。它是开发/发版工具，且按脚本所在包目录读取各自的 metadata、README、CHANGELOG 和 main.py；在确认独立插件分发约束前，不宜直接改成依赖 Terminal 的运行时公共包。
+- 部分 logo、主题资源仍有多份副本；需先确定唯一源文件和打包目标，再改为构建期复制或共享静态资源。
+- Terminal `main.py` 约 6,055 行、Finance `main.py` 约 3,437 行、Medical `main.py` 约 1,530 行，仍是后续可拆分的主要入口，但应按职责逐段拆分并保留原导入/API 契约。
+
+后续优先级：先让共享 shim 在统一目录和独立插件目录两种布局下都可解析，并用 CI 锁定；再治理静态资源重复；最后才拆大型业务入口。不要把领域业务规则塞进 `amo_shared`，也不要为追求文件数量减少而破坏独立部署能力。
