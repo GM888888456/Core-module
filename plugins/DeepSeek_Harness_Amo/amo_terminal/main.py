@@ -3792,6 +3792,48 @@ class HumanCorePlugin(WebApiMixin, ContextMixin, CommandMixin, TickerMixin, Repl
             except Exception:
                 _san_group_e = True
             _san_raw_e = self._visible_text(resp)
+            if not _san_raw_e:
+                # 部分 AstrBot 版本把 reasoning 链放在 resp.result.chain，
+                # 而不是 resp.result_chain。正文为空但存在推理载荷时必须静默，
+                # 否则框架仍可能沿用原始 result.chain 把它发进群聊。
+                try:
+                    try:
+                        from .amo_core.response_content import has_reasoning_payload as _has_rsn_payload
+                    except Exception:
+                        from amo_core.response_content import has_reasoning_payload as _has_rsn_payload  # type: ignore
+                    if _has_rsn_payload(resp):
+                        event.set_extra("amo_llm_blocked", True)
+                        for _attr_r in ("completion_text", "text", "content",
+                                        "reasoning_content", "reasoning", "thinking",
+                                        "redacted_thinking"):
+                            try:
+                                if hasattr(resp, _attr_r):
+                                    setattr(resp, _attr_r, "")
+                            except Exception:
+                                pass
+                        _res_r = getattr(resp, "result", None)
+                        if _res_r is not None and hasattr(_res_r, "chain"):
+                            try:
+                                _res_r.chain = []
+                            except Exception:
+                                pass
+                        logger.warning("[OUTPUT_SANITIZER] stage=llm_response action=SILENT reason=reasoning_only_payload")
+                        return
+                except Exception as _rsn_payload_exc:
+                    # 安全判定异常不能放行未识别的内部通道。
+                    logger.warning("[OUTPUT_SANITIZER] stage=llm_response action=SILENT reason=reasoning_guard_error type=%s",
+                                   type(_rsn_payload_exc).__name__)
+                    try:
+                        event.set_extra("amo_llm_blocked", True)
+                    except Exception:
+                        pass
+                    _res_r = getattr(resp, "result", None)
+                    if _res_r is not None and hasattr(_res_r, "chain"):
+                        try:
+                            _res_r.chain = []
+                        except Exception:
+                            pass
+                    return
             if _san_raw_e:
                 _san_res_e = _sanitize_early(_san_raw_e, group=_san_group_e)
                 _log_san_early(_san_res_e, stage="llm_response")
