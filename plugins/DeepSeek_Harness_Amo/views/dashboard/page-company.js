@@ -12,6 +12,7 @@
 
   function build(host, ctx) {
     st = {report: null, live: null, brief: null, selectedDoc: ""};
+    const requestSeq = {company: 0, brief: 0};
     const MARKET = ctx.api.plugins.MARKET_PLUGIN;
     host.innerHTML =
       '<div class="panel-head">'
@@ -65,11 +66,13 @@
 
     /* ---- 主数据：/company（report + live） ---- */
     async function loadCompany() {
+      const requestId = ++requestSeq.company;
       const opsBox = host.querySelector("#mcOps");
       const miscBox = host.querySelector("#mcMisc");
       opsBox.innerHTML = '<div class="empty loading-dots">读取中</div>';
       try {
         const res = await ctx.api.callPlugin(MARKET, "company", {});
+        if (requestId !== requestSeq.company) return;
         const data = (res && res.data) || res || {};
         const report = data.report || {};
         const live = data.live || {};
@@ -87,6 +90,7 @@
         renderOps();
         renderMisc();
       } catch (error) {
+        if (requestId !== requestSeq.company) return;
         opsBox.innerHTML = '<div class="empty">公司数据读取失败：' + ctx.api.esc(error.message || error)
           + '<br/><span class="sub">确认「智慧幻方：公司」插件已启用</span></div>';
         miscBox.innerHTML = "";
@@ -218,11 +222,13 @@
 
     /* ---- 简报 + 批红 ---- */
     async function loadBrief() {
+      const requestId = ++requestSeq.brief;
       const box = host.querySelector("#mcDocs");
       const line = host.querySelector("#mcBriefLine");
       box.innerHTML = '<div class="empty loading-dots">读取中</div>';
       try {
         const res = await ctx.api.callPlugin(MARKET, "company", {action: "brief"});
+        if (requestId !== requestSeq.brief) return;
         const data = (res && res.data) || res || {};
         const brief = data.brief || {};
         st.brief = brief;
@@ -283,6 +289,7 @@
           box.appendChild(gapBox);
         }
       } catch (error) {
+        if (requestId !== requestSeq.brief) return;
         box.innerHTML = '<div class="empty">简报读取失败：' + ctx.api.esc(error.message || error) + '</div>';
         line.textContent = "—";
       }
