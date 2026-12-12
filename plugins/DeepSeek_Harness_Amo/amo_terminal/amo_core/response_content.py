@@ -70,6 +70,76 @@ def _chain_is_reasoning(chain):
         return False
 
 
+def _part_is_reasoning(part):
+    try:
+        return str(
+            getattr(part, "type", None)
+            or getattr(part, "chain_type", "")
+            or ""
+        ).lower() == "reasoning"
+    except Exception:
+        return False
+
+
+def _chain_text(chain):
+    """读取已确认的 content 链；列表中的 reasoning 组件逐个跳过。"""
+    if chain is None or _chain_is_reasoning(chain):
+        return ""
+    getter = getattr(chain, "get_plain_text", None)
+    if callable(getter):
+        try:
+            value = getter()
+            return value.strip() if isinstance(value, str) else ""
+        except Exception:
+            return ""
+    if isinstance(chain, (list, tuple)):
+        pieces = []
+        for part in chain:
+            if _part_is_reasoning(part):
+                continue
+            if isinstance(part, str):
+                value = part
+            else:
+                getter = getattr(part, "get_plain_text", None)
+                if callable(getter):
+                    try:
+                        value = getter()
+                    except Exception:
+                        value = ""
+                else:
+                    value = getattr(part, "text", "")
+            if isinstance(value, str) and value:
+                pieces.append(value)
+        return "".join(pieces).strip()
+    return ""
+
+
+def has_reasoning_payload(resp):
+    """响应是否携带独立推理通道；仅用于空正文时阻断，不影响正常正文。"""
+    if resp is None or isinstance(resp, str):
+        return False
+    for attr in REASONING_ATTRS:
+        try:
+            value = getattr(resp, attr, None)
+        except Exception:
+            value = None
+        if isinstance(value, str) and value.strip():
+            return True
+
+    chains = [getattr(resp, "result_chain", None)]
+    try:
+        result = getattr(resp, "result", None)
+        chains.append(getattr(result, "chain", None))
+    except Exception:
+        pass
+    for chain in chains:
+        if _chain_is_reasoning(chain):
+            return True
+        if isinstance(chain, (list, tuple)) and any(_part_is_reasoning(p) for p in chain):
+            return True
+    return False
+
+
 def extract_user_visible_content(resp):
     """只取用户可见正文；推理通道一律不读。返回值永远是 str。"""
     if resp is None:
@@ -77,15 +147,20 @@ def extract_user_visible_content(resp):
     if isinstance(resp, str):
         return resp.strip()
 
-    # result_chain 优先：适配器把 content 放在这里，推理链单独标记。
+    # 适配器的独立 result_chain 优先；reasoning 类型链永远不读取。
     chain = getattr(resp, "result_chain", None)
-    if chain is not None and not _chain_is_reasoning(chain):
-        try:
-            text = chain.get_plain_text()
-        except Exception:
-            text = ""
-        if isinstance(text, str) and text.strip():
-            return text.strip()
+    text = _chain_text(chain)
+    if text:
+        return text
+
+    # 某些宿主版本把链挂在 resp.result.chain，而不是 resp.result_chain。
+    try:
+        result = getattr(resp, "result", None)
+        text = _chain_text(getattr(result, "chain", None))
+    except Exception:
+        text = ""
+    if text:
+        return text
 
     # 其次 completion_text（属性或字段）；text/content 只做旧对象兼容。
     for attr in ("completion_text", "text", "content"):
@@ -135,6 +210,7 @@ def is_ambient_group_turn(event):
 __all__ = [
     "REASONING_ATTRS",
     "extract_user_visible_content",
+    "has_reasoning_payload",
     "is_bracket_only_text",
     "should_drop_internal_note",
     "is_ambient_group_turn",
