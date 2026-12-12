@@ -34,9 +34,8 @@ window.AmoDash = (() => {
 
   function register(def) {
     if (!def || !def.id || typeof def.mount !== "function") return;
+    // 注册只记录入口；必须等 CSS 与 JS 都加载成功后，go() 才执行 mount。 
     pages.set(def.id, def);
-    // 预取过的脚本会在激活前就注册：当前页正好是它就直接挂
-    if (current === def.id && !mounted.has(def.id)) mountPage(def);
   }
 
   function assetFor(id) {
