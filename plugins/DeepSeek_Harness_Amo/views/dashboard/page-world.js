@@ -27,6 +27,7 @@
   let ctx = null;
   let st = null;
   let lastLoad = 0;
+  let loadSeq = 0;
   let subnavWired = false;
 
   /* ---- 常驻子模块导航：shell.go() 钩子调用 ---- */
@@ -77,11 +78,13 @@
   }
 
   /* ---- 数据：五域只读取证（逐域降级，互不影响） ---- */
-  async function fetchOne(key, fn) {
+  async function fetchOne(key, fn, requestId) {
     try {
       const res = await fn();
+      if (requestId !== loadSeq) return;
       st[key] = { ok: true, data: (res && res.data) || res || {} };
     } catch (e) {
+      if (requestId !== loadSeq) return;
       st[key] = { ok: false, err: failMsg(e) };
     }
   }
@@ -89,16 +92,18 @@
     if (!ctx) return;
     if (!force && Date.now() - lastLoad < 3000) return;   /* mount+refresh 双触发节流 */
     lastLoad = Date.now();
+    const requestId = ++loadSeq;
     const P = ctx.api.plugins;
     const jobs = [
-      fetchOne("company", function () { return ctx.api.callPlugin(P.MARKET_PLUGIN, "company", {}); }),
-      fetchOne("bank", function () { return ctx.api.callPlugin(P.FINANCE_PLUGIN, "status"); }),
-      fetchOne("hospital", function () { return ctx.api.callPlugin(P.MEDICAL_PLUGIN, "hospital"); }),
-      fetchOne("relations", function () { return ctx.api.call("relations"); }),
-      fetchOne("host", function () { return ctx.api.call("status"); }),
+      fetchOne("company", function () { return ctx.api.callPlugin(P.MARKET_PLUGIN, "company", {}); }, requestId),
+      fetchOne("bank", function () { return ctx.api.callPlugin(P.FINANCE_PLUGIN, "status"); }, requestId),
+      fetchOne("hospital", function () { return ctx.api.callPlugin(P.MEDICAL_PLUGIN, "hospital"); }, requestId),
+      fetchOne("relations", function () { return ctx.api.call("relations"); }, requestId),
+      fetchOne("host", function () { return ctx.api.call("status"); }, requestId),
     ];
     paintKpis();
     await Promise.all(jobs);
+    if (requestId !== loadSeq) return;
     paintKpis();
     paintLinks();
     paintJump();
