@@ -42,3 +42,11 @@
 ## 差异复核补充
 
 已逐行比对根 dashboard 与 `amo_terminal` 旧面板资源：根 CSS 完整包含终端 CSS，额外 121 行；根 shell 在原实现上增加官方宿主 iframe 的父页 API bridge 认证回退（本轮 2026-12-12 新增），并有少量配套调整。该差异有明确兼容目的，不能当作纯重复代码直接删除。后续应将“统一插件宿主”和“旧终端独立宿主”定义为两个明确运行目标，再决定是否用共享基础层 + 宿主适配器替代双份 shell。
+
+
+## 第二轮：资源兼容性与自动化门禁
+
+- 新增 `tests/test_dashboard_assets.py`：锁定统一面板与旧终端面板 HTML 同步关系；验证根 CSS 按顺序完整包含旧终端 CSS；明确根 shell 的官方 iframe bridge fallback 是有意差异；检查页面入口依赖的资源文件存在。
+- 在 Core-module CI 中加入 dashboard JavaScript 语法检查，覆盖统一插件与旧终端两套 `views/dashboard/*.js`。
+- 2026-12-12 工作分支 CI 已通过：导入 smoke test、全部 dashboard JS 语法检查、资源兼容性测试。
+- 未更改线上 dashboard 行为、API、插件注册名或用户数据；本轮只增加回归测试和 CI 门禁。
