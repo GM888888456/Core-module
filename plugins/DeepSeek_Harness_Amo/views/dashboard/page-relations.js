@@ -30,7 +30,7 @@
       inited: false, view: "graph",
       edges: [], profiles: [], relations: [],
       graph: null, layout: null, tf: {k: 1, x: 0, y: 0}, selUid: "",
-      tier: "", loaded: {}, stamp: "",
+      tier: "", loaded: {}, stamp: "", loadSeq: 0, chatSeq: 0, gmemSeq: 0,
     };
 
     host.innerHTML =
@@ -182,9 +182,11 @@
     /* ---------- 数据 ---------- */
     async function loadAll(force) {
       if (st.loaded.data && !force) return;
+      const requestId = ++st.loadSeq;
       notice("正在读取关系数据…");
       try {
         const res = await api.call("relations");
+        if (requestId !== st.loadSeq) return;
         const data = (res && res.data) || {};
         st.edges = Array.isArray(data.edges) ? data.edges : [];
         st.profiles = Array.isArray(data.profiles) ? data.profiles : [];
@@ -198,6 +200,7 @@
         notice("");
         buildView(st.view, true);
       } catch (e) {
+        if (requestId !== st.loadSeq) return;
         notice("关系数据读取失败：" + (e && e.message ? e.message : e), true);
       }
     }
@@ -639,11 +642,13 @@
         }
       });
       $("rel2PChat").addEventListener("click", async () => {
+        const requestId = ++st.chatSeq;
         const boxEl = $("rel2PChatBox"), listEl = $("rel2PChatList");
         boxEl.hidden = false;
         listEl.innerHTML = '<div class="rel2-empty">读取中…</div>';
         try {
           const res = await api.call("chat_history", {uid: String(p.uid), limit: 50});
+          if (requestId !== st.chatSeq) return;
           const data = (res && res.data) || {};
           const chat = Array.isArray(data.chat) ? data.chat : [];
           const memories = Array.isArray(data.memories) ? data.memories : [];
@@ -664,6 +669,7 @@
           }
           listEl.innerHTML = html || '<div class="rel2-empty">没有聊天记录或记忆</div>';
         } catch (e) {
+          if (requestId !== st.chatSeq) return;
           listEl.innerHTML = '<div class="rel2-empty">读取失败：' + esc(e.message || e) + "</div>";
         }
       });
@@ -826,6 +832,7 @@
     }
 
     async function loadGmemMemories(uid) {
+      const requestId = ++st.gmemSeq;
       const card = $("rel2GmemMemberCard");
       const title = $("rel2GmemMemberTitle");
       const listEl = $("rel2GmemMemories");
@@ -835,6 +842,7 @@
       listEl.innerHTML = '<div class="rel2-empty">读取中…</div>';
       try {
         const res = await api.call("chat_history", {uid: String(uid), limit: 50});
+        if (requestId !== st.gmemSeq) return;
         const data = (res && res.data) || {};
         const memories = Array.isArray(data.memories) ? data.memories : [];
         const chat = Array.isArray(data.chat) ? data.chat : [];
@@ -856,6 +864,7 @@
         }
         listEl.innerHTML = html || '<div class="rel2-empty">这个成员还没有记忆/聊天记录</div>';
       } catch (e) {
+        if (requestId !== st.gmemSeq) return;
         listEl.innerHTML = '<div class="rel2-empty">读取失败：' + esc(e.message || e) + "</div>";
       }
     }
