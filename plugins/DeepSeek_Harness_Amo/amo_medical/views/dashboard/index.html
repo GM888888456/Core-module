@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#f2f2f7" />
+  <title>智慧幻方生态家园 · 门诊台</title>
+<style id="terminal-copy">
+  /* ============================================================
+     智慧幻方生态家园 · 门诊台 — 陪伴插件视觉语言（2026-12-07 改造）
+     与终端面板、金融经营台同一套 --t-* token（亮/暗）；模块页按陪伴
+     page-* 的信息架构：一卡一模块、head 即 panelHead、列表即 master 流；
+     换页/换卡带入场动效，reduced-motion 下退化为瞬时终态。
+     ============================================================ */
+  :root {
+    color-scheme: light;
+    --t-canvas: #f6f5f9;
+    --t-surface: #ffffff;
+    --t-surface-soft: #f7f6fa;
+    --t-surface-sunken: #f1eff6;
+    --t-line: #e9e7f0;
+    --t-line-firm: #d9d6e3;
+    --t-text: #221e30;
+    --t-text-soft: #575164;
+    --t-text-faint: #8d8799;
+    --t-accent: #d5478f;
+    --t-accent-hover: #e0619e;
+    --t-accent-quiet: rgba(213, 71, 143, .08);
+    --t-accent-ring: rgba(213, 71, 143, .18);
+    --t-risk: #e5484d;
+    --t-risk-quiet: rgba(229, 72, 77, .08);
+    --t-ok: #17966b;
+    --t-ok-quiet: rgba(23, 150, 107, .10);
+    --t-warn: #a16207;
+    --t-shadow: 0 1px 2px rgba(28, 24, 44, .05);
+    --t-shadow-lift: 0 1px 2px rgba(28, 24, 44, .04), 0 4px 14px rgba(28, 24, 44, .06);
+    --t-scrim: rgba(24, 20, 36, .40);
+    --r-sm: 8px; --r-md: 12px; --r-lg: 16px;
+    /* 旧变量别名：首段样式与 JS 内联引用继续走它们 */
+    --bg1: var(--t-canvas); --bg2: var(--t-canvas);
+    --card: var(--t-surface); --line: var(--t-line);
+    --text: var(--t-text); --muted: var(--t-text-faint);
+    --pink: var(--t-accent); --pink2: var(--t-risk);
+    --ok: var(--t-ok); --hover: var(--t-surface-soft);
+    --track: rgba(34, 30, 48, .07);
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --t-canvas: #15141a; --t-surface: #1e1d25; --t-surface-soft: #262430; --t-surface-sunken: #2a2834;
+    --t-line: #2e2c38; --t-line-firm: #3d3a4a;
+    --t-text: #eceaf3; --t-text-soft: #b3adc0; --t-text-faint: #8b8598;
+    --t-accent: #ee6fae; --t-accent-hover: #f28cc0;
+    --t-accent-quiet: rgba(238, 111, 174, .12); --t-accent-ring: rgba(238, 111, 174, .26);
+    --t-risk: #f0656a; --t-risk-quiet: rgba(240, 101, 106, .12);
+    --t-ok: #35c08b; --t-ok-quiet: rgba(53, 192, 139, .12);
+    --t-warn: #d9a441;
+    --t-shadow: 0 1px 2px rgba(0, 0, 0, .35);
+    --t-shadow-lift: 0 1px 2px rgba(0, 0, 0, .30), 0 6px 18px rgba(0, 0, 0, .32);
+    --t-scrim: rgba(0, 0, 0, .55);
+    --track: rgba(236, 234, 243, .09);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --t-canvas: #15141a; --t-surface: #1e1d25; --t-surface-soft: #262430; --t-surface-sunken: #2a2834;
+      --t-line: #2e2c38; --t-line-firm: #3d3a4a;
+      --t-text: #eceaf3; --t-text-soft: #b3adc0; --t-text-faint: #8b8598;
+      --t-accent: #ee6fae; --t-accent-hover: #f28cc0;
+      --t-accent-quiet: rgba(238, 111, 174, .12); --t-accent-ring: rgba(238, 111, 174, .26);
+      --t-risk: #f0656a; --t-risk-quiet: rgba(240, 101, 106, .12);
+      --t-ok: #35c08b; --t-ok-quiet: rgba(53, 192, 139, .12);
+      --t-warn: #d9a441;
+      --t-shadow: 0 1px 2px rgba(0, 0, 0, .35);
+      --t-shadow-lift: 0 1px 2px rgba(0, 0, 0, .30), 0 6px 18px rgba(0, 0, 0, .32);
+      --t-scrim: rgba(0, 0, 0, .55);
+      --track: rgba(236, 234, 243, .09);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; width: 100%; max-width: 100%; overflow-x: hidden; }
+  body {
+    background: var(--t-canvas); color: var(--t-text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+    padding: max(16px, env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+  }
+  ::selection { background: var(--t-accent-quiet); }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: var(--t-line-firm); border-radius: 99px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+
+  .wrap { width: 100%; max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 4px 2px; }
+  .brand { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 650; letter-spacing: .2px;
+    min-width: 0; max-width: 68%; }
+  .brand-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--t-accent);
+    box-shadow: 0 0 0 3px var(--t-accent-quiet); flex: none; }
+  .clock { color: var(--t-text-faint); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+
+  /* ---- 外壳栅格：左栏导航＋内容体（窄屏收顶部横条） ---- */
+  .home-shell { display: grid; grid-template-columns: 152px minmax(0, 1fr);
+    grid-template-areas: "rail body"; gap: 16px; align-items: start; width: 100%; min-width: 0; }
+  .shell-body { grid-area: body; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+  .tabs { grid-area: rail; display: flex; flex-direction: column; gap: 2px;
+    position: sticky; top: 12px; background: transparent; border: 0; padding: 2px 0 10px; }
+  .tab { display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0;
+    border: 0; background: transparent; border-radius: var(--r-sm);
+    padding: 8px 10px; font: inherit; font-size: 13px; font-weight: 500;
+    color: var(--t-text-soft); text-align: left; cursor: pointer; white-space: nowrap;
+    transition: background .15s ease, color .15s ease; }
+  .tab:hover { background: var(--t-surface-soft); color: var(--t-text); }
+  .tab.on { background: var(--t-accent-quiet); color: var(--t-accent); font-weight: 600;
+    box-shadow: inset 2px 0 0 var(--t-accent); }
+  #tip { margin: 0; font-size: 12px; color: var(--t-risk); min-height: 0; }
+  #tip:empty { display: none; }
+  .layout { display: block; max-width: none; margin: 0; padding: 0; }
+  .main { min-width: 0; }
+  #stage { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+  /* ---- 模块卡：一卡一模块，head 即 panelHead ---- */
+  .card {
+    background: var(--t-surface); border: 1px solid var(--t-line); border-radius: var(--r-lg);
+    padding: 16px; box-shadow: var(--t-shadow); min-width: 0;
+    animation: card-in .2s ease;
+  }
+  @keyframes card-in { from { opacity: .58; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  .card > .row.between:first-child {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: var(--t-surface-soft); border: 1px solid var(--t-line);
+    border-radius: 10px; padding: 9px 12px; margin: -2px 0 12px;
+  }
+  .card > .row.between:first-child .label {
+    font-size: 14px; font-weight: 650; letter-spacing: -.01em; color: var(--t-text);
+  }
+  .label { color: var(--t-text-faint); font-size: 11px; font-weight: 600; letter-spacing: .08em; }
+  .sub { color: var(--t-text-faint); font-size: 11.5px; line-height: 1.55; overflow-wrap: anywhere; }
+  .value { font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-width: 0; }
+  .row.between { justify-content: space-between; }
+
+  /* ---- 列表行（master 流）：pick＝可点条目 ---- */
+  .pick { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+    padding: 9px 10px; border: 1px solid var(--t-line); border-radius: 10px;
+    background: var(--t-surface); color: var(--t-text); font: inherit; font-size: 12.5px;
+    cursor: pointer; margin-bottom: 6px;
+    transition: border-color .15s ease, background .15s ease, box-shadow .15s ease; }
+  .pick:last-child { margin-bottom: 0; border-bottom: 1px solid var(--t-line); }
+  .pick:hover { border-color: var(--t-line-firm); background: var(--t-surface-soft); box-shadow: var(--t-shadow); }
+  .pick .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
+  .pick .v { color: var(--t-text-faint); font-size: 11px; white-space: nowrap; flex: 0 0 auto;
+    font-variant-numeric: tabular-nums; }
+  .pick .g { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 7px;
+    background: var(--t-accent-quiet); color: var(--t-accent); font-size: 10.5px; font-weight: 600; flex: none; }
+
+  /* ---- 状态格（stat） ---- */
+  .status-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .status-item { border: 1px solid var(--t-line); border-radius: 10px; padding: 10px 12px;
+    background: var(--t-surface-soft); min-width: 0; }
+  .status-item .label { font-size: 11px; }
+  .status-item .value { margin-top: 3px; font-size: 16px; }
+  .status-item .sub { margin-top: 2px; font-size: 10.5px; }
+
+  /* ----  pill / 输出 / 响应式 ---- */
+  .pill { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px;
+    font-size: 11px; font-weight: 600; background: var(--t-accent-quiet); color: var(--t-accent); }
+  @media (max-width: 860px) {
+    .wrap { max-width: 560px; }
+    .home-shell { grid-template-columns: minmax(0, 1fr); grid-template-areas: "rail" "body"; gap: 10px; }
+    .tabs { position: sticky; top: 0; z-index: 12; flex-direction: row; gap: 2px;
+      background: var(--t-canvas); border-bottom: 1px solid var(--t-line);
+      padding: 0; overflow-x: auto; }
+    .tab { width: auto; padding: 11px 10px 10px; border-radius: 0; }
+    .tab.on { background: transparent; box-shadow: inset 0 -2px 0 var(--t-accent); }
+    .status-grid { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }</style>
+
+</head>
+<body>
+<div class="wrap app">
+  <header>
+    <div style="display:flex;align-items:center">
+      <div class="brand" role="button" tabindex="0"><span class="dot"></span><span class="brand-name">智慧幻方生态家园</span></div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <div class="clock" id="clock">--</div>
+    </div>
+  </header>
+  <div id="homeShell" class="home-shell">
+  <nav class="tabs" id="module-nav" aria-label="模块导航"></nav>
+  <div class="shell-body">
+  <div class="sub" id="tip" style="color:var(--pink2)" role="status" aria-live="polite"></div>
+  <div class="layout"><main class="main">
+  <div id="stage"></div>
+</main>
+</div>
+  </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var bridge = null, DATA = null, STATUS = null;
+  var nav = [{ s: "home", c: {}, t: "总览" }], cur = 0;
+
+  function resolve() {
+    if (bridge) return bridge;
+    var c = [];
+    try { c.push(window.AstrBotPluginView, window.AstrBotPluginPage); } catch (e) {}
+    try { c.push(window.parent.AstrBotPluginView, window.parent.AstrBotPluginPage); } catch (e) {}
+    bridge = c.find(function (b) { return b && typeof b.apiGet === "function"; }) || null;
+    return bridge;
+  }
+  function wait(fn, n) {
+    n = (n == null) ? 60 : n;
+    if (resolve()) { fn(); return; }
+    if (n > 0) setTimeout(function () { wait(fn, n - 1); }, 120);
+  }
+  function unwrap(r) { var v = r; if (v && typeof v === "object" && "data" in v) v = v.data; return v; }
+  async function get(p) { var b = resolve(); try { return b ? unwrap(await b.apiGet(p)) : null; } catch (e) { return null; } }
+  function el(id) { return document.getElementById(id); }
+  function h(tag, cls, txt) { var n = document.createElement(tag); if (cls) n.className = cls; if (txt != null) n.textContent = txt; return n; }
+  function clear(x) { while (x.firstChild) x.removeChild(x.firstChild); }
+  function yuan(n) { var v = Number(n || 0); return "¥" + (Math.round(v * 100) / 100); }
+  function I(id) { return ((DATA && DATA.items) || {})[id] || []; }
+
+  var moduleTabs = [["home","总览"],["depts","科室"],["exams","检查"],["wards","病房"],["ins","医保"]].map(function(x){return {s:x[0],t:x[1]};});
+  var activeModule = "home";
+  function paint() {
+    var top = el("module-nav"); clear(top);
+    moduleTabs.forEach(function (item) {
+      var b = h("button", "tab" + (activeModule === item.s ? " on" : ""), item.t);
+      b.type = "button"; b.addEventListener("click", function () {
+        activeModule = item.s; nav = [{s:item.s,c:{},t:item.t}]; cur = 0; render();
+      }); top.appendChild(b);
+    });
+  }
+  function push(s, c, t) { nav = nav.slice(0, cur + 1); nav.push({ s: s, c: c || {}, t: t || "" }); cur = nav.length - 1; }
+  function back() { if (cur > 0) { cur -= 1; render(); } }
+  function card(title, right) {
+    var sec = h("section", "card");
+    title = title || "";
+    if (!title) return sec;
+    var row = h("div", "row between");
+    row.appendChild(h("div", "label", title));
+    if (right) row.appendChild(h("div", "sub", right));
+    sec.appendChild(row);
+    return sec;
+  }
+  function pick(title, sub, o) {
+    o = o || {};
+    var b = h("button", "pick");
+    b.type = "button"; b.title = title || "";
+    if (o.icon) b.appendChild(h("span", "g", o.icon));
+    if (!o.icon) b.appendChild(h("span", "t", title || ""));
+    b.appendChild(h("span", "v", sub || ""));
+    b.addEventListener("click", o.onClick || function () {});
+    return b;
+  }
+  function kv(sec, label, value) {
+    var r = h("div", "row between");
+    r.appendChild(h("div", "sub", label));
+    r.appendChild(h("div", "value", value));
+    sec.appendChild(r);
+  }
+  function stat(sec, label, value, sub) {
+    var grid = sec.querySelector(".status-grid");
+    if (!grid) { grid = h("div", "status-grid"); sec.appendChild(grid); }
+    var it = h("div", "status-item");
+    it.appendChild(h("div", "label", label));
+    it.appendChild(h("div", "value", value));
+    if (sub) it.appendChild(h("div", "sub", sub));
+    grid.appendChild(it);
+  }
+  function foot(sec, note, actions) {
+    var r = h("div", "row between"); r.style.marginTop = "12px";
+    r.appendChild(h("div", "sub", note || ""));
+    var box = h("div");
+    (actions || []).forEach(function (a) {
+      var b = h("button", "tab", a.text); b.type = "button";
+      b.addEventListener("click", a.onClick || function () {}); box.appendChild(b);
+    });
+    r.appendChild(box); sec.appendChild(r);
+  }
+
+  var V = {};
+
+  function searchable(c, items, placeholder, build) {
+    var list = h("div");
+    (items || []).forEach(function (item) { list.appendChild(build(item)); });
+    var empty = h("div", "sub", (items || []).length ? "没有匹配的项目" : "暂无数据"); empty.hidden = (items || []).length > 0; list.appendChild(empty);
+    c.appendChild(list);
+  }
+
+  V.home = function (wrap) {
+    var g = I("group");
+    var c = card("生态家园总览", (DATA && DATA.hospital && DATA.hospital.level) || "");
+    g.forEach(function (x) {
+      stat(c, x.name, x.unit === "" ? (x.note ? "—" : "—") : (x.price + " " + x.unit), x.note);
+    });
+    wrap.appendChild(c);
+
+    var st = (STATUS && STATUS.health) || {};
+    var q = (STATUS && STATUS.quote) || {};
+    var c2 = card("她自己", st.status || "健康");
+    if (st.sick && q.ok) {
+      kv(c2, "症状", st.note || st.status || "—");
+      kv(c2, "总费用", yuan(q.total));
+      kv(c2, "医保报销", yuan(q.reimbursed));
+      kv(c2, "需自付", yuan(q.self_pay));
+      if (q.mode_label) c2.appendChild(h("div", "sub", q.mode_label));
+    } else {
+      c2.appendChild(h("div", "sub", "现在没病，不用看。"));
+    }
+    kv(c2, "医保已用", yuan(STATUS && STATUS.used_insurance));
+    wrap.appendChild(c2);
+
+    var c3 = card("去看病");
+    c3.appendChild(pick("科室", I("departments").length + " 个", { icon: "科", onClick: function () { push("depts", {}, "科室"); render(); } }));
+    c3.appendChild(pick("检查", I("exams").length + " 项", { icon: "检", onClick: function () { push("exams", {}, "检查"); render(); } }));
+    c3.appendChild(pick("病房", I("wards").length + " 类", { icon: "床", onClick: function () { push("wards", {}, "病房"); render(); } }));
+    c3.appendChild(pick("医保", "起付与报销", { icon: "保", onClick: function () { push("ins", {}, "医保"); render(); } }));
+    wrap.appendChild(c3);
+  };
+
+  V.depts = function (wrap) {
+    var rows = I("departments");
+    var c = card();
+    searchable(c, rows, "搜索科室名称、主任或专长", function (d) {
+      return pick(d.name, d.head + " · 专家号 " + d.price + " 元", {
+        onClick: function () { push("dept", { d: d }, d.name); render(); } });
+    });
+    wrap.appendChild(c);
+  };
+
+  V.dept = function (wrap, ctx) {
+    var d = ctx.d || {};
+    var c = card(d.name, d.floor || "");
+    c.appendChild(h("div", "sub", "主任：" + (d.head || "—") + "　擅长：" + (d.focus || "")));
+    var fees = d.fees || {};
+    kv(c, "普通号", (fees["普通"] || 0) + " 元");
+    kv(c, "专家号", (fees["专家"] || 0) + " 元");
+    kv(c, "特需号", (fees["特需"] || 0) + " 元");
+    kv(c, "候诊", d.wait || "—");
+    if (d.exams && d.exams.length) {
+      c.appendChild(h("div", "row between", "").appendChild(h("div", "label", "常开的检查")).parentNode);
+      d.exams.forEach(function (name) {
+        var hit = I("exams").filter(function (x) { return x.name === name; })[0];
+        kv(c, name, hit ? (hit.price + " 元") : "—");
+      });
+    }
+    wrap.appendChild(c);
+  };
+
+  V.exams = function (wrap) {
+    var rows = I("exams");
+    var c = card();
+    searchable(c, rows, "搜索检查名称或说明", function (x) {
+      return pick(x.name, x.price + " 元", {
+        onClick: function () { tipBox(x.name + "：" + x.note); } });
+    });
+    wrap.appendChild(c);
+  };
+
+  V.wards = function (wrap) {
+    var c = card("病房", I("wards").length + " 类");
+    I("wards").forEach(function (x) { kv(c, x.name, x.note); });
+    wrap.appendChild(c);
+  };
+
+  V.ins = function (wrap) {
+    var c = card("医保", (I("insurance")[0] || {}).note || "");
+    I("insurance").forEach(function (x) {
+      if (x.name === "类型") return;
+      kv(c, x.name, Math.round(x.price) + "%　" + x.note);
+    });
+    wrap.appendChild(c);
+  };
+
+  function tipBox(msg) {
+    var t = el("tip");
+    t.textContent = msg || "";
+  }
+
+  function render() {
+    paint();
+    var box = el("stage"); clear(box);
+    var n = nav[cur];
+    (V[n.s] || V.home)(box, n.c || {});
+  }
+  async function reload() {
+    DATA = await get("hospital");
+    STATUS = await get("status");
+  }
+  function clock() {
+    var t = el("clock"); if (!t) return; var d = new Date();
+    t.textContent = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+  }
+  clock(); setInterval(clock, 20000);
+  async function boot() { await reload();
+    if (el("sideDeptCount")) el("sideDeptCount").textContent = String((I("departments") || []).length);
+    if (el("sideExamCount")) el("sideExamCount").textContent = String((I("exams") || []).length);
+    if (el("sideWardCount")) el("sideWardCount").textContent = String((I("wards") || []).length);
+    if (el("sideHealthStatus")) el("sideHealthStatus").textContent = String((STATUS && STATUS.health && STATUS.health.status) || "—");
+    render();
+  }
+  wait(boot);
+})();
+</script>
+<script>(function(){const M={"READY":"就绪","LIVE":"运行中","LINKED":"已连接","OK":"正常","INFO":"信息","ERROR":"错误","CORE":"核心","WORLD":"世界","SCHEDULE":"日程","MEMORY":"记忆","MEDIA":"媒体","RUNTIME":"运行时","CONSOLE":"控制台","API":"接口","DEBUG":"调试","CONFIG":"配置","CHAIN":"调用链","LINK":"连接","FILTER":"筛选","EXPORT":"导出","ACCOUNTING":"统计归类","MODEL ROUTER":"模型路由","USAGE":"用量","ITEMS":"项","INPUT":"输入","OUTPUT":"输出","TODAY":"今日","TOTAL":"合计","STATUS":"状态","SETTINGS":"设置","REFRESH":"刷新","SAVE":"保存","DELETE":"删除","CLOSE":"关闭","SEARCH":"搜索","EMOTION STATE":"情绪状态","HEARTFLOW":"情绪状态机","EVENT":"事件","CAUSE":"原因","ACCUMULATION":"情绪积累","DECAY":"衰减","PERSISTENCE":"持续","PRIMARY":"主情绪","SECONDARY":"次情绪","INTENSITY":"强度","TARGET":"目标","DESIRE":"欲求","RELATIONSHIP MODIFIER":"关系修正","PHYSIOLOGY SNAPSHOT":"生理状态","EXPRESSION":"表达状态","TONE":"语气","WARMTH":"亲和度","DIRECTNESS":"直接度","SARCASM":"讽刺度","BEHAVIOR":"行为倾向","PROVIDER":"供应商"};
+function tr(s){Object.keys(M).sort((a,b)=>b.length-a.length).forEach(k=>{s=s.split(k).join(M[k])});return s}
+function walk(root){
+ if(!root)return;
+ if(root.nodeType===3){const p=root.parentElement;if(p&&!/^(SCRIPT|STYLE|CODE|PRE|TEXTAREA)$/.test(p.tagName)){const v=tr(root.nodeValue);if(v!==root.nodeValue)root.nodeValue=v}return}
+ if(root.nodeType!==1&&root!==document.body)return;
+ if(root.nodeType===1&&/^(SCRIPT|STYLE|CODE|PRE|TEXTAREA)$/.test(root.tagName))return;
+ if(root.nodeType===1){["placeholder","title","aria-label"].forEach(k=>{if(root.hasAttribute(k)){const v=root.getAttribute(k),n=tr(v);if(n!==v)root.setAttribute(k,n)}})}
+ const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode())){const p=n.parentElement;if(p&&!/^(SCRIPT|STYLE|CODE|PRE|TEXTAREA)$/.test(p.tagName)){const v=tr(n.nodeValue);if(v!==n.nodeValue)n.nodeValue=v}}
+ if(root.querySelectorAll)root.querySelectorAll("[placeholder],[title],[aria-label]").forEach(e=>["placeholder","title","aria-label"].forEach(k=>{if(e.hasAttribute(k)){const v=e.getAttribute(k),n=tr(v);if(n!==v)e.setAttribute(k,n)}}))
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",()=>walk(document.body),{once:true});else walk(document.body);
+new MutationObserver(records=>records.forEach(r=>{if(r.type==="characterData")walk(r.target);else r.addedNodes.forEach(walk)})).observe(document.documentElement,{subtree:true,childList:true,characterData:true});
+})();</script><script id="amo-clock">
+(function(){
+  var clock = document.getElementById("clock");
+  if (!clock) return;
+  function p(n){ return String(n).padStart(2, "0"); }
+  function tick(){
+    var d = new Date();
+    var w = ["星期日","星期一","星期二","星期三","星期四","星期五","星期六"];
+    clock.textContent = d.getFullYear() + "-" + p(d.getMonth()+1) + "-" + p(d.getDate())
+      + " " + w[d.getDay()] + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+  tick();
+  setInterval(tick, 20000);
+})();
+</script>
+</body>
+</html>

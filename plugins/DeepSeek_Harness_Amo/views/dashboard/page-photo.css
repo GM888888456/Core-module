@@ -1,0 +1,104 @@
+/* ⑤ 生图 · page-photo.css */
+
+.mp-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--sp-5);
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .mp-layout { grid-template-columns: minmax(0, 1fr); }
+}
+.mp-photo-sect { border-top: 0; padding-top: var(--sp-2); }
+
+/* 照片：透明底、发丝线框，加载中有呼吸动效 */
+.mp-photo {
+  position: relative;
+  width: min(320px, 100%);
+  aspect-ratio: 3 / 4;
+  border: 1px solid var(--t-line);
+  border-radius: var(--r-md);
+  overflow: hidden;
+  cursor: pointer;
+  background: var(--t-canvas);
+  user-select: none;
+}
+.mp-photo:focus-visible { outline: 2px solid var(--t-focus); outline-offset: 2px; }
+.mp-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.mp-photo-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--t-text-faint);
+  font-size: var(--fs-body);
+  text-align: center;
+}
+.mp-photo.loading { animation: mp-breathe 1.6s var(--ease) infinite; }
+@keyframes mp-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .55; }
+}
+.mp-photo-state {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  padding: 6px 10px;
+  background: var(--photo-state-bg);
+  color: var(--t-text-soft);
+  font-size: var(--fs-micro);
+  text-align: center;
+  backdrop-filter: blur(4px);
+}
+.mp-photo-state.error { color: var(--t-risk); }
+
+/* 衣柜 */
+.mp-wardrobe { min-width: 0; }
+.mp-wrow { align-items: center; }
+.mp-wrow .btn-row { flex: none; }
+
+/* 场景多选 */
+.mp-scenes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.mp-scene {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid var(--t-line-firm);
+  border-radius: 999px;
+  font-size: var(--fs-micro);
+  color: var(--t-text-soft);
+  cursor: pointer;
+  transition: border-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.mp-scene:hover { border-color: var(--t-accent); }
+.mp-scene input { accent-color: var(--t-accent); margin: 0; }
+.mp-scene:has(input:checked) {
+  border-color: var(--t-accent);
+  color: var(--t-accent);
+  background: var(--t-accent-quiet);
+}
+
+/* 天气穿搭 */
+.mp-weather-line {
+  color: var(--t-text);
+  font-size: var(--fs-body);
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.mp-weather-advice {
+  color: var(--t-text-soft);
+  font-size: var(--fs-body);
+  line-height: 1.7;
+}

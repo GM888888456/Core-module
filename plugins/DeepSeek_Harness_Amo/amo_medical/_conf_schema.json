@@ -1,0 +1,83 @@
+{
+  "enable": {
+    "type": "bool",
+    "description": "启用病情系统",
+    "default": true,
+    "hint": "关掉后不再随机生病，也不能治疗。"
+  },
+  "enable_sick_random": {
+    "type": "bool",
+    "description": "每天随机生病",
+    "default": true,
+    "hint": "按概率抽病。天气下雨、气温低、经期、过度疲惫都会提高概率。"
+  },
+  "sick_prob": {
+    "type": "float",
+    "description": "基础生病概率",
+    "default": 0.02,
+    "hint": "每天抽一次。0.02 = 大约 50 天一次；雨天 +0.03，低温 +0.02。"
+  },
+  "auto_treat": {
+    "type": "bool",
+    "description": "生病后自动去治",
+    "default": true,
+    "hint": "关掉就完全由终端决定什么时候治——她可能一直扛着。"
+  },
+  "tough_it_out": {
+    "type": "bool",
+    "description": "小病会先硬扛",
+    "default": true,
+    "hint": "打开后，不严重的病有概率先不去生态家园，拖重了才去。这比「一生病就去」像人。"
+  },
+  "worsen_enable": {
+    "type": "bool",
+    "description": "不治会变重",
+    "default": true,
+    "hint": "拖着不治，小病会升级成大病：轻微不适→感冒→发烧→肠胃炎→阑尾炎。"
+  },
+  "enable_period_simulate": {
+    "type": "bool",
+    "default": true,
+    "description": "启用生理期模拟（关掉就是「非生理期」）"
+  },
+  "period_cycle_days": {
+    "type": "int",
+    "default": 28,
+    "description": "周期天数"
+  },
+  "period_days": {
+    "type": "int",
+    "default": 5,
+    "description": "经期天数"
+  },
+  "period_ovulation_day": {
+    "type": "int",
+    "default": 14,
+    "description": "排卵日（周期第几天）"
+  },
+  "period_ovulation_window": {
+    "type": "int",
+    "default": 3,
+    "description": "排卵期窗口天数"
+  },
+  "period_menstrual_tone": {
+    "type": "string",
+    "default": "身体沉沉的，容易累，也更容易委屈",
+    "description": "月经期语气"
+  },
+  "period_follicular_tone": {
+    "type": "string",
+    "default": "身体轻快，心情慢慢变好",
+    "description": "卵泡期语气"
+  },
+  "period_ovulatory_tone": {
+    "type": "string",
+    "default": "精力最好，也更想和人说话",
+    "description": "排卵期语气"
+  },
+  "period_luteal_tone": {
+    "type": "string",
+    "default": "容易烦躁、敏感，想要被哄",
+    "description": "黄体期语气"
+  }
+}

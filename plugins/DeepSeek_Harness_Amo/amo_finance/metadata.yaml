@@ -1,0 +1,17 @@
+name: DeepSeek_Harness_Amo_Finance
+display_name: 智慧幻方：银行
+plugin_order: 20
+desc: 智慧幻方：银行：账本、资产、收支、个税社保、A股/T+1、月度结算
+short_desc: 智慧幻方：银行
+version: 1.0.0
+author: 墨辞烟
+astrbot_version: ">=4.5.7"
+repo: https://github.com/GM888888456/DeepSeek_Harness_Amo_Finance/
+support_platforms:
+  - aiocqhttp
+  - lark
+  - dingtalk
+  - telegram
+tags:
+  - 金融
+  - 账本

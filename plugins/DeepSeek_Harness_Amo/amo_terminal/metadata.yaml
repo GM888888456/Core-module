@@ -1,0 +1,16 @@
+name: DeepSeek_Harness_Amo_Terminal
+display_name: 智慧幻方：终端
+plugin_order: 10
+desc: 智慧幻方：终端：人格与聊天本体、守护心跳、记忆（跨对话/思维图/用户画像）、动态日程、心流判定、七情六欲、影像（生图、图片理解、自拍档案）与语音运行时
+short_desc: 智慧幻方：终端
+version: 1.1.7
+author: 墨辞烟
+astrbot_version: ">=4.5.7"
+repo: https://github.com/GM888888456/DeepSeek_Harness_Amo_Terminal/
+support_platforms:
+  - aiocqhttp
+  - lark
+tags:
+  - 陪伴
+  - 心流
+  - 记忆

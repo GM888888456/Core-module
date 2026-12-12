@@ -66,3 +66,10 @@ PYTHONPATH=src python3 -m pytest tests/ -q
 - fusion/ 三模块（events/identity/authz）为新增内容，`__init__.py` 尚未
   重导出子模块，使用方需直接导入（`from nucleus.fusion import events`）；
 - tests/ 由平台侧逐步补齐；持久化/路由/Worker 宿主在平台侧仓库。
+
+
+## 统一模块（2026-12-12）
+
+`plugins/DeepSeek_Harness_Amo/` —— 智慧幻方五合一统一模块现网全量代码
+（终端/关系/公司/医疗/银行 + 微信风面板 views/），路由契约见
+`docs/API_unified_module.md`。`src/nucleus/` 库形态保持不变。

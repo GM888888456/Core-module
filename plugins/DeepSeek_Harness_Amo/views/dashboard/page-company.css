@@ -1,0 +1,13 @@
+/* ⑥ 公司 · page-company.css
+   表格/分区组件在 dashboard-base.css（.mc-table/.mb-*），这里只放本页特有。 */
+
+.mc-docs { min-width: 0; }
+.mc-doc { align-items: center; }
+.mc-doc .btn-row { flex: none; }
+
+.mc-ops, .mc-misc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}

@@ -1,0 +1,111 @@
+/* ④ 日程生活 · page-life.css */
+
+.ml-groups { min-width: 0; }
+.ml-group {
+  border-bottom: 1px solid var(--t-line);
+}
+.ml-group:last-child { border-bottom: 0; }
+.ml-group > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-1);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  color: var(--t-text);
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+.ml-group > summary::-webkit-details-marker { display: none; }
+.ml-group > summary .ml-place { font-weight: 400; color: var(--t-text-faint); font-size: var(--fs-micro); }
+.ml-time {
+  flex: none;
+  color: var(--t-text-faint);
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+  min-width: 86px;
+}
+.ml-title { min-width: 0; }
+
+.ml-hour {
+  padding: var(--sp-2) var(--sp-3);
+  border-top: 1px solid var(--t-line);
+  cursor: pointer;
+  transition: background var(--dur) var(--ease);
+  min-width: 0;
+}
+.ml-hour:hover { background: var(--t-surface-soft); }
+.ml-hour.current { background: var(--t-accent-quiet); }
+.ml-hour:focus-visible { outline: 2px solid var(--t-focus); outline-offset: -2px; }
+.ml-hour-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.ml-chev {
+  flex: none;
+  color: var(--t-text-faint);
+  transition: transform var(--dur) var(--ease);
+  font-size: 14px;
+}
+.ml-hour.open .ml-chev { transform: rotate(90deg); }
+.ml-a {
+  flex: 1;
+  min-width: 0;
+  color: var(--t-text);
+  font-size: var(--fs-body);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ml-meta {
+  flex: none;
+  color: var(--t-text-faint);
+  font-size: var(--fs-micro);
+}
+.ml-wear {
+  margin-top: 4px;
+  color: var(--t-accent);
+  font-size: var(--fs-micro);
+}
+.ml-slots {
+  margin-top: 4px;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ml-slot {
+  display: flex;
+  gap: var(--sp-2);
+  color: var(--t-text-soft);
+  font-size: var(--fs-micro);
+  min-width: 0;
+}
+.ml-slot span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ml-diary { display: none; }
+.ml-hour.open .ml-diary {
+  display: block;
+  margin-top: var(--sp-2);
+  padding: var(--sp-3);
+  border-left: 2px solid var(--t-accent);
+  background: var(--t-surface-soft);
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  cursor: auto;
+}
+.ml-diary-text {
+  margin-top: 4px;
+  color: var(--t-text);
+  font-size: var(--fs-body);
+  line-height: 1.8;
+  white-space: pre-wrap;
+}

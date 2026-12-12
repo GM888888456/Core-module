@@ -1,0 +1,118 @@
+/* ① 她的档案 · page-profile.css
+   只放本页特有样式；通用件（panelHead/stat/sect/badge/btn）在 dashboard-base.css。
+   卡片透明：分区靠 hairline 与间距，不浮起。 */
+
+.pf-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 1px;
+  background: var(--t-line);
+  border: 1px solid var(--t-line);
+  border-radius: var(--r-md);
+  overflow: hidden;
+}
+.pf-fact {
+  background: var(--t-canvas);
+  padding: var(--sp-3) var(--sp-4);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pf-fact .k {
+  color: var(--t-text-faint);
+  font-size: var(--fs-micro);
+  letter-spacing: .04em;
+}
+.pf-fact .v {
+  color: var(--t-text);
+  font-size: var(--fs-body);
+  line-height: 1.65;
+}
+
+.pf-list {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--t-text-soft);
+  font-size: var(--fs-body);
+  line-height: 1.8;
+}
+.pf-list li { margin-bottom: 2px; }
+.pf-list li::marker { color: var(--t-accent); }
+
+.pf-subjects {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--sp-3);
+}
+.pf-subject {
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--t-line);
+  border-radius: var(--r-md);
+  min-width: 0;
+}
+.pf-subject-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
+}
+.pf-subject-view {
+  margin: 0 0 var(--sp-2);
+  color: var(--t-text-soft);
+  font-size: var(--fs-body);
+  line-height: 1.7;
+}
+.pf-subject-assoc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.pf-world { min-width: 0; }
+.pf-world-row {
+  padding: var(--sp-2) 0;
+  border-bottom: 1px solid var(--t-line);
+}
+.pf-world-row:last-child { border-bottom: 0; }
+.pf-world-row h4 {
+  margin: 0 0 2px;
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  color: var(--t-text-faint);
+  letter-spacing: .04em;
+}
+.pf-world-row p {
+  margin: 0;
+  color: var(--t-text);
+  font-size: var(--fs-body);
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+
+.pf-world-live { display: flex; flex-direction: column; gap: var(--sp-3); }
+.pf-live-line {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: baseline;
+  min-width: 0;
+}
+.pf-live-line .k {
+  flex: none;
+  color: var(--t-text-faint);
+  font-size: var(--fs-micro);
+  min-width: 34px;
+}
+.pf-live-line .v {
+  color: var(--t-text-soft);
+  font-size: var(--fs-body);
+  line-height: 1.7;
+  min-width: 0;
+}
+.pf-live-event {
+  color: var(--t-text-soft);
+  font-size: var(--fs-body);
+  line-height: 1.7;
+}

@@ -1,0 +1,1831 @@
+{
+  "timezone": {
+    "type": "string",
+    "description": "时区",
+    "default": "Asia/Shanghai",
+    "hint": "问候时段、日记、天气、「现在几点」都按这个时区算。服务器跑在 UTC 时务必保持 Asia/Shanghai，否则会把早上算成凌晨（会出现「大晚上的」这类错话）。填 auto 表示跟随系统。"
+  },
+  "city_follow_enabled": {
+    "type": "bool",
+    "description": "他换城市时她跟着换（只认「我在X / 我到X / 我回X」）",
+    "default": true,
+    "hint": "私聊里他说「我在清远 / 我到广州了 / 我回东莞」这类明确说法时，把她所在的城市改成那里；只是聊天提到城市不算，重名要写清楚（深圳南山）。"
+  },
+  "city_travel_schedule": {
+    "type": "bool",
+    "description": "去别的城市时按「出行」改今天的日程",
+    "default": true,
+    "hint": "他说「我在清远/我到广州了」时，把今天剩下的日程换成到了、找吃的、逛、住酒店（不上班），日记也按这个写；说「我回东莞」恢复。关掉就只跟随说话，不动日程。"
+  },
+  "wander_enabled": {
+    "type": "bool",
+    "description": "她会自己提出想出去玩（心情/劳累判定）",
+    "default": true,
+    "hint": "他问「你最近想出去玩吗」时，按心情和劳累程度决定：低落/累大概率想去（报一个真实景点城市）；心情好不累就说想留在他身边。他同意后，22 点前当天出发，22 点后第二天出发；第二天日程变成该城市旅游，日记和记忆跟着写。"
+  },
+  "wander_prob_low": {
+    "type": "float",
+    "description": "低落/累时答应出去玩的概率（0-1）",
+    "default": 0.85,
+    "hint": "问「你最近想出去玩吗」时：心情低落或很累，她想去玩的概率。填 0.85 就是大概率想去；0 表示永远不想去。"
+  },
+  "wander_prob_good": {
+    "type": "float",
+    "description": "心情好时答应出去玩的概率（0-1）",
+    "default": 0.15,
+    "hint": "心情好、不累时，她想去玩的概率。默认 0.15（小概率），其余会说想留在你身边。"
+  },
+  "wander_ask_three_times": {
+    "type": "bool",
+    "description": "一天可以问三次想不想旅游（关=一天一次）",
+    "default": false,
+    "hint": "打开：同一天最多问 3 次「想不想出去玩」，每次都会重新判定；关闭：一天只生效 1 次。"
+  },
+  "weather_alert_enabled": {
+    "type": "bool",
+    "description": "明晚天气变坏时提醒一次",
+    "default": false,
+    "hint": "每晚 weather_alert_time 之后检查一次明天的预报；下雨/下雪/打雷或明显降温时主动发一条"
+  },
+  "weather_alert_time": {
+    "type": "string",
+    "description": "提醒时间（HH:MM）",
+    "default": "20:00"
+  },
+  "weather_alert_morning_time": {
+    "type": "string",
+    "description": "早上的判断时间（HH:MM，留空就不做早上那次判断）",
+    "hint": "一天只在早上和晚上各判断一次：早上只判断、不发消息；晚上 weather_alert_time 到了才真的发预报（跳过缓存用最新一份）。",
+    "default": "08:00"
+  },
+  "weather_alert_temp_drop": {
+    "type": "int",
+    "description": "降温多少度算变坏",
+    "default": 8
+  },
+  "hefeng_key": {
+    "type": "string",
+    "description": "和风天气 Key",
+    "hint": "留空则使用本地模拟天气；在 console.qweather.com 申请",
+    "default": ""
+  },
+  "weather_host": {
+    "type": "string",
+    "description": "和风天气 API Host",
+    "hint": "和风控制台的 API Host，可只填域名（如 pa6vhjdfwm.re.qweatherapi.com），会自动补 https://；也可填完整 URL。",
+    "default": ""
+  },
+  "weather_geo_host": {
+    "type": "string",
+    "description": "和风天气 GeoAPI Host",
+    "hint": "留空则用 API Host + /geo/v2；也可只填域名，会自动补 https://。",
+    "default": ""
+  },
+  "bot_name": {
+    "type": "string",
+    "description": "角色名",
+    "hint": "留空则优先使用 AstrBot 当前人格名；人格不可用时回退为“陪伴”。",
+    "default": ""
+  },
+  "use_persona_name": {
+    "type": "bool",
+    "description": "使用 AstrBot 人格名",
+    "hint": "开启后从当前会话人格读取名字，覆盖 bot_name；人格名是 default 时从人格提示词里提取。关闭则只用 bot_name。",
+    "default": true
+  },
+  "bot_aliases": {
+    "type": "string",
+    "description": "角色别名",
+    "hint": "可选，逗号分隔。只填人格名之外的昵称；留空则只按人格名识别。",
+    "default": ""
+  },
+  "admin_uids": {
+    "type": "string",
+    "description": "管理员 QQ",
+    "hint": "逗号分隔；留空则只认 AstrBot 全局 admins_id。不再内置默认管理员。",
+    "default": ""
+  },
+  "persona_extra": {
+    "type": "text",
+    "description": "人格补充设定",
+    "hint": "会追加到 AstrBot 人格提示词后面，可留空",
+    "default": ""
+  },
+  "reply_style": {
+    "type": "string",
+    "description": "整体语气倾向",
+    "options": [
+      "soft",
+      "cool",
+      "lively",
+      "mature"
+    ],
+    "default": "soft"
+  },
+  "enable_group_reply": {
+    "type": "bool",
+    "description": "启用群聊",
+    "default": true
+  },
+  "enable_private_reply": {
+    "type": "bool",
+    "description": "启用私聊",
+    "default": true
+  },
+  "enable_sick_random": {
+    "type": "bool",
+    "description": "随机生病",
+    "default": true
+  },
+  "sick_prob": {
+    "type": "float",
+    "description": "每日生病基础概率",
+    "hint": "下雨、低温、月经期、过度疲惫会额外增加",
+    "default": 0.02
+  },
+  "auto_relation": {
+    "type": "bool",
+    "description": "自动记生态联络",
+    "hint": "打开后，他说「小明是我同事」这类话会自动记一条关系边（只认明确陈述，且要能在画像里唯一定位到人）；管理员手动设过的不覆盖。",
+    "default": true
+  },
+  "context_style": {
+    "type": "string",
+    "description": "上下文风格",
+    "hint": "lean：合并重复禁令，省 30% 左右 token；full：保留原文（出问题切回这个对比）。",
+    "default": "lean"
+  },
+  "memory_provider": {
+    "type": "string",
+    "description": "记忆能力来源",
+    "hint": "auto：自动选可用的（现在就是「我想永远陪着你-记忆」）；也可以填 amo_data 强制指定。",
+    "default": "auto"
+  },
+  "ctx_window": {
+    "type": "int",
+    "description": "近聊上下文缓冲条数",
+    "hint": "只在内存里，不落盘；默认 48。太小会让群聊人数、连环消息判定算不准。",
+    "default": 48
+  },
+  "recall_sample_every": {
+    "type": "int",
+    "description": "群聊里每几轮召回一次记忆",
+    "hint": "私聊每轮都召回；群聊按这个间隔抽样，1 表示每轮都召回。",
+    "default": 8
+  },
+  "memory_recall_limit": {
+    "type": "int",
+    "description": "每次最多注入几条记忆",
+    "default": 6
+  },
+  "chat_log_days": {
+    "type": "int",
+    "description": "原始聊天记录保留天数",
+    "default": 14
+  },
+  "enable_auto_learn": {
+    "type": "bool",
+    "description": "定时用模型提炼长期记忆",
+    "default": true
+  },
+  "enable_knowledge_learn": {
+    "type": "bool",
+    "description": "把聊天里值得长期保留的知识写进知识库（AKC）",
+    "default": true,
+    "hint": "只收可复用的知识（技术/科学/历史/文化/技能等）；人物事实（他的生日、工作、住址、心情、宠物）一律不写入，仍留在记忆里。写入是旁路线程，失败不影响聊天；数据在 plugin_data/Astrbot_Amo_knowledge/knowledge.db。"
+  },
+  "enable_knowledge_module": {
+    "type": "bool",
+    "description": "允许五个模块把结论写进知识库（只写自己的模块作用域）",
+    "default": true,
+    "hint": "终端/金融/医疗/市场/图片这类模块调用 add 时只能写 scope=module/<模块名>，不能写全局、不能读别人的作用域；幂等键 + 内容哈希双去重。关掉后模块的知识写入直接返回 disabled。"
+  },
+  "familiar_msg_count": {
+    "type": "int",
+    "description": "自动升为「熟识」所需消息数",
+    "hint": "相恋只能由管理员设置",
+    "default": 30
+  },
+  "quiet_hours": {
+    "type": "string",
+    "description": "免打扰时段",
+    "hint": "例如 23:30-07:30",
+    "default": "23:30-07:30"
+  },
+  "ritual_enabled": {
+    "type": "bool",
+    "description": "每日恋人问候",
+    "hint": "【仅 schedule 模式】到点发晚安/早安/午饭问候；auto 模式不再有固定问候，由她自己判断",
+    "default": true
+  },
+  "ritual_goodnight_window": {
+    "type": "string",
+    "description": "晚安时间段",
+    "hint": "例如 22:00-02:00",
+    "default": "22:00-02:00"
+  },
+  "ritual_morning_window": {
+    "type": "string",
+    "description": "早安时间段",
+    "hint": "例如 06:30-10:00",
+    "default": "06:30-10:00"
+  },
+  "ritual_lunch_window": {
+    "type": "string",
+    "description": "午饭时间段",
+    "hint": "例如 11:00-13:30",
+    "default": "11:00-13:30"
+  },
+  "ritual_skip_recent_minutes": {
+    "type": "int",
+    "description": "问候前多少分钟聊过就跳过",
+    "hint": "避免她刚和你聊完又发模板问候；默认 45 分钟",
+    "default": 45
+  },
+  "ritual_skip_if_greeted": {
+    "type": "bool",
+    "description": "已经互相问候就跳过",
+    "hint": "例如你 6 点已经说过早安，她起床后不再重复“还没起来吗”",
+    "default": true
+  },
+  "ritual_random_platform": {
+    "type": "bool",
+    "description": "问候随机挑一个平台",
+    "hint": "QQ 和飞书都有会话时，每次随机选一处发；关掉就只发主页会话（旧行为）",
+    "default": true
+  },
+  "ritual_min_gap_minutes": {
+    "type": "int",
+    "description": "两次问候最短间隔（分钟）",
+    "hint": "时段配置重叠时，刚发过问候就不再发第二条；默认 30",
+    "default": 30
+  },
+  "proactive_after_greeting_minutes": {
+    "type": "int",
+    "description": "问候后多久不再主动搭话（分钟）",
+    "hint": "防止早安刚在一头发完，另一头又来一句；默认 60",
+    "default": 60
+  },
+  "proactive_mode": {
+    "type": "string",
+    "description": "主动私聊由谁决定",
+    "hint": "auto=她自己判断什么时候找你、说什么（默认）；schedule=旧版：到点必发早安/午饭/晚安，并按吃饭/休息/下班硬发",
+    "default": "auto"
+  },
+  "proactive_decide_minutes": {
+    "type": "int",
+    "description": "她多久考虑一次要不要主动找你（分钟）",
+    "hint": "只决定判断频率，不代表每次都发；夜里、你在忙、上一条还没回时不会打扰。默认 45。",
+    "default": 45
+  },
+  "proactive_check_seconds": {
+    "type": "int",
+    "description": "主动私聊检查间隔（秒）",
+    "default": 300
+  },
+  "proactive_interval_min": {
+    "type": "int",
+    "description": "同一用户最短主动私聊间隔（分钟）",
+    "default": 90
+  },
+  "proactive_pending_max_minutes": {
+    "type": "int",
+    "description": "主动消息的等待窗口（分钟）",
+    "default": 120,
+    "hint": "她主动发一条后，你多久没回（也没在任何地方说话）就不再另发。原来写死 6 小时，容易一整天只剩早上那一句。"
+  },
+  "proactive_daily_max": {
+    "type": "int",
+    "description": "每人每日主动私聊上限",
+    "default": 5
+  },
+  "proactive_prob": {
+    "type": "float",
+    "description": "每次检查触发主动私聊的概率",
+    "default": 0.25
+  },
+  "proactive_daily_guarantee": {
+    "type": "bool",
+    "description": "相恋每天至少主动一次",
+    "hint": "【仅 schedule 模式】相恋每天至少主动一次；auto 模式由她自己决定，不保证每天发",
+    "default": true
+  },
+  "proactive_comfort": {
+    "type": "bool",
+    "description": "难受时找相恋的人求安慰",
+    "default": true
+  },
+  "proactive_share_prob": {
+    "type": "float",
+    "description": "遇到有趣的事主动分享的概率",
+    "default": 0.35
+  },
+  "delay_reply": {
+    "type": "bool",
+    "description": "忙时延迟回复",
+    "hint": "私聊判定为不回时，过一会儿补一句",
+    "default": true
+  },
+  "delay_min_minutes": {
+    "type": "int",
+    "description": "延迟回复最短分钟",
+    "default": 4
+  },
+  "delay_max_minutes": {
+    "type": "int",
+    "description": "延迟回复最长分钟",
+    "default": 18
+  },
+  "typing_simulate": {
+    "type": "bool",
+    "description": "模拟打字延迟",
+    "default": true
+  },
+  "typing_base_ms": {
+    "type": "int",
+    "description": "打字基础延迟（毫秒）",
+    "default": 700
+  },
+  "typing_per_char_ms": {
+    "type": "int",
+    "description": "每字追加延迟（毫秒）",
+    "default": 400,
+    "hint": "每字追加毫秒。默认 400ms/字：18 个字约 7.9 秒；可按角色语速调整。"
+  },
+  "typing_max_ms": {
+    "type": "int",
+    "description": "打字延迟上限（毫秒）",
+    "default": 20000,
+    "hint": "单次打字延迟上限；默认 20000ms，避免长回复被截成 4.5 秒。"
+  },
+  "quote_group_speaker_threshold": {
+    "type": "int",
+    "description": "群聊多少人聊天时引用原消息",
+    "hint": "最近 10 分钟不同发言人数达到这个数，回复时才会引用原消息；填 0 表示从不引用。",
+    "default": 3
+  },
+  "max_reply_chars": {
+    "type": "int",
+    "description": "回复最大字数",
+    "default": 220
+  },
+  "group_attention": {
+    "type": "bool",
+    "description": "群聊注意力层",
+    "hint": "潜水时只留预览，@/点名/回她/他说话才开 3 分钟关注窗口；窗口内只放行相关消息",
+    "default": true
+  },
+  "group_attention_window": {
+    "type": "int",
+    "description": "关注窗口（秒）",
+    "hint": "每次有效互动重新计时；默认 180。别写死成「被叫一次算 3 分钟」",
+    "default": 180
+  },
+  "group_attention_peek_gap": {
+    "type": "int",
+    "description": "潜水态探头间隔（秒）",
+    "hint": "同群多久允许「主动觉得有意思」看一眼；0 = 关闭。默认 600",
+    "default": 600
+  },
+  "group_attention_window_random": {
+    "type": "float",
+    "description": "关注窗口随机幅度",
+    "hint": "0=固定 180 秒；0.5=每次开窗/续期在 90~270 秒之间现掷一个（默认 0.5）",
+    "default": 0.5
+  },
+  "opportunity_enable": {
+    "type": "bool",
+    "description": "机会引擎",
+    "hint": "日程只说明身处什么环境；什么时候想拍照/想聊天/想发说说由它随机产生机会",
+    "default": true
+  },
+  "opportunity_mean_minutes": {
+    "type": "int",
+    "description": "机会平均间隔（分钟）",
+    "hint": "实际是指数分布，不是固定间隔；不同场景会再乘系数（开会更久、吃饭更勤）",
+    "default": 45
+  },
+  "opportunity_min_minutes": {
+    "type": "int",
+    "description": "机会最小间隔（分钟）",
+    "hint": "两次机会至少隔这么久；默认 8",
+    "default": 8
+  },
+  "opportunity_max_minutes": {
+    "type": "int",
+    "description": "机会最大间隔（分钟）",
+    "hint": "两次机会最多隔这么久；默认 120",
+    "default": 120
+  },
+  "opportunity_max_per_scene": {
+    "type": "int",
+    "description": "每格最多几次机会",
+    "hint": "防止长场景里机会堆太多；默认 4",
+    "default": 4
+  },
+  "scene_stage_enable": {
+    "type": "bool",
+    "description": "日程分镜（SCENE_ACTIVE）",
+    "hint": "场景变了记一条，并给这一格标注「能拍照/能主动/能社交」；机会不等于执行",
+    "default": true
+  },
+  "scene_photo_enable": {
+    "type": "bool",
+    "description": "场景机会自发拍照",
+    "hint": "私聊主人；这一格适合拍照才考虑，每格只掷一次骰子",
+    "default": true
+  },
+  "scene_photo_prob": {
+    "type": "float",
+    "description": "场景拍照概率",
+    "hint": "每格一次；默认 0.28，配合 90 分钟冷却大约一天 1~2 张",
+    "default": 0.28
+  },
+  "scene_photo_min_gap_minutes": {
+    "type": "int",
+    "description": "场景拍照最小间隔（分钟）",
+    "hint": "和主动分享共用同一个冷却时间；默认 90",
+    "default": 90
+  },
+  "proactive_follow_behavior": {
+    "type": "bool",
+    "description": "主动消息读日程行为",
+    "hint": "这一格写着不适合主动找人（上班/路上/睡觉）就不发；关掉回到旧逻辑",
+    "default": true
+  },
+  "reply_max_sentences": {
+    "type": "int",
+    "description": "回复最多几句话",
+    "hint": "默认 3；能一句说清就不说第二句",
+    "default": 3
+  },
+  "loop_interval_seconds": {
+    "type": "int",
+    "description": "后台循环间隔（秒）",
+    "default": 30
+  },
+  "hf_enable_heartflow": {
+    "description": "【心流】启用心流主动回复",
+    "type": "bool",
+    "default": true,
+    "hint": "启用后，机器人将智能判断群聊消息并主动回复"
+  },
+  "disturb_reply_enabled": {
+    "type": "bool",
+    "description": "被打扰时强制回复",
+    "hint": "睡眠/上班期间消息过多时不再装死不回，而是回复但心情变差",
+    "default": true
+  },
+  "disturb_reply_threshold": {
+    "type": "int",
+    "description": "打扰强制回复阈值",
+    "hint": "最近窗口内同一个人发多少条消息（群聊也包括叫机器人名字的次数）后强制回复",
+    "default": 3
+  },
+  "disturb_window_minutes": {
+    "type": "int",
+    "description": "打扰统计窗口（分钟）",
+    "default": 10
+  },
+  "disturb_mood_penalty": {
+    "type": "int",
+    "description": "被打扰心情惩罚",
+    "hint": "每次强制回复降低的生气/郁闷/疲惫幅度",
+    "default": 6
+  },
+  "disturb_tone_seconds": {
+    "type": "int",
+    "description": "被打扰语气持续（秒）",
+    "hint": "强制回复后，接下来这段时间说话会不耐烦",
+    "default": 900
+  },
+  "proactive_owner_ids": {
+    "type": "string",
+    "description": "【私聊】主动私聊给谁（留空 = 管理员和恋人）",
+    "hint": "逗号分隔的 UID / QQ / 飞书 open_id。留空就只对管理员和关系为「相恋」的人主动私聊；填了名单就只认名单（别人不再收到主动消息）。",
+    "default": ""
+  },
+  "proactive_require_friend": {
+    "type": "bool",
+    "description": "只对好友主动私聊",
+    "hint": "好友指关系为“熟识/相恋”的用户；没有好友就不主动私聊",
+    "default": true
+  },
+  "proactive_schedule_only": {
+    "type": "bool",
+    "description": "按日程场景主动私聊",
+    "hint": "【仅 schedule 模式】只在吃饭、休息、摸鱼、下班通勤时主动找；auto 模式不看日程类别",
+    "default": true
+  },
+  "proactive_followup_minutes": {
+    "type": "int",
+    "description": "未回复追问间隔（分钟）",
+    "hint": "主动私聊后多久没回复就追问一次；默认 5 分钟",
+    "default": 5
+  },
+  "proactive_no_reply_minutes": {
+    "type": "int",
+    "description": "未回复心情变差间隔（分钟）",
+    "hint": "追问后仍没回复，多久开始心情变差；默认 30 分钟",
+    "default": 30
+  },
+  "proactive_depressed_count": {
+    "type": "int",
+    "description": "多次未回复后抑郁阈值",
+    "hint": "累计多少次未及时回复后进入抑郁状态，需要哄",
+    "default": 3
+  },
+  "proactive_depressed_hours": {
+    "type": "int",
+    "description": "抑郁持续小时",
+    "default": 24
+  },
+  "proactive_user_idle_minutes": {
+    "type": "int",
+    "description": "对方刚说过话的静默期（分钟）",
+    "hint": "最近这么多分钟内有你的消息，就不发主动消息，避免你在聊天时插话。0 = 关闭。",
+    "default": 10
+  },
+  "proactive_forced_gap_minutes": {
+    "type": "int",
+    "description": "「日常关心」两条之间的最小间隔（分钟）",
+    "hint": "重启不会重置这个间隔（按数据库里的上次主动时间算），避免重启后立刻又发一条。",
+    "default": 30
+  },
+  "proactive_unanswered_window_minutes": {
+    "type": "int",
+    "description": "「他最后一句你还没回」的有效窗口（分钟）",
+    "hint": "只有这个时间内的未回消息，主动消息才会去接话；更早的当作旧话题，不再翻。0 = 不接话。",
+    "default": 30
+  },
+  "proactive_dedupe_enabled": {
+    "type": "bool",
+    "description": "主动消息别重复自己说过的话",
+    "hint": "开启后，生成的主动消息如果和最近几句太像，会换个说法重写一次；还像就不发。",
+    "default": true
+  },
+  "proactive_dedupe_threshold": {
+    "type": "float",
+    "description": "判定「重复」的相似度阈值",
+    "hint": "0.5~0.95，越大越宽松。默认 0.62。",
+    "default": 0.62
+  },
+  "uid_merge_enabled": {
+    "type": "bool",
+    "description": "跨平台账号合并（飞书/QQ 认成同一个人）",
+    "hint": "开启后按 uid_alias_map / uid_map.json 把其它平台账号并到主 uid；开启瞬间会把旧档案、记忆、关系、称呼一次性并过来。关掉即恢复原生行为。",
+    "default": true
+  },
+  "uid_alias_map": {
+    "type": "string",
+    "description": "跨平台账号映射（JSON）",
+    "hint": "例如 {\"ou_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\": \"100000001\"}；留空则读数据目录下的 uid_map.json。改完即时生效，无需重启。",
+    "default": ""
+  },
+  "proactive_rotate_enabled": {
+    "type": "bool",
+    "description": "主动消息跨平台轮换",
+    "hint": "开启后按最近说话的平台选边，都冷了就轮流；发送失败会自动改发另一个平台。关掉则只发最后说话的那个平台。",
+    "default": true
+  },
+  "proactive_recent_minutes": {
+    "type": "int",
+    "description": "主动消息选边窗口（分钟）",
+    "hint": "最近这么多分钟内在哪个平台说过话就发哪边，默认 30。",
+    "default": 30
+  },
+  "outfit_enable": {
+    "type": "bool",
+    "description": "日程配穿搭",
+    "default": true,
+    "hint": "按性别和场景给每段日程配一套衣服，写进日程的「今天穿」；生图会直接读它。"
+  },
+  "outfit_gender": {
+    "type": "string",
+    "description": "穿搭性别",
+    "default": "自动",
+    "options": [
+      "自动",
+      "女",
+      "男"
+    ],
+    "hint": "自动=按人格判断（默认女）；泳装只在海边/泳池出现，睡衣不会穿出门。"
+  },
+  "chat_digest_enable": {
+    "type": "bool",
+    "description": "半小时聊天摘要",
+    "default": true,
+    "hint": "每半小时读一次私聊，把刚聊的内容补进当前小时的日记；群聊不参与，日程地点/穿搭不会被改。"
+  },
+  "chat_digest_minutes": {
+    "type": "int",
+    "description": "摘要间隔（分钟）",
+    "default": 30,
+    "hint": "至少要隔这么久才看一次，最小 5 分钟。"
+  },
+  "schedule_event_prob": {
+    "type": "float",
+    "description": "突发事件概率",
+    "hint": "0~0.9；按日期种子决定，同一天不会反复变。休息日：加班/聚餐；工作日：外派。",
+    "default": 0.28
+  },
+  "schedule_llm_backbone": {
+    "type": "bool",
+    "description": "用大模型写主干文案",
+    "hint": "只改写每小时 activity，不改时间/地点/类别；关闭后使用内置真人化文案。",
+    "default": true
+  },
+  "private_debounce_enabled": {
+    "type": "bool",
+    "description": "【私聊】连发合并",
+    "hint": "同一个人几秒内连发几条时，合并成一句再回复，避免一条一条各答一遍。默认开。",
+    "default": true
+  },
+  "private_debounce_seconds": {
+    "type": "float",
+    "description": "【私聊】合并等待秒数",
+    "hint": "最后一条消息之后，等这么久没有新消息才回复。默认 6（实测连发间隔 3~5.4s）。",
+    "default": 6
+  },
+  "private_debounce_max_wait": {
+    "type": "float",
+    "description": "【私聊】合并最长等待秒数",
+    "hint": "对方一直不停发的时候，最多憋这么久就先答一次。默认 14。",
+    "default": 14
+  },
+  "time_recall_enabled": {
+    "type": "bool",
+    "description": "【时间回看】按时间问就回看当时的聊天",
+    "hint": "他问「昨天下午/前天/上周三」时，去记忆终端（我想永远陪着你-记忆）取那段时间的聊天再回答；只带内容，不给每条消息打时间戳。",
+    "default": true
+  },
+  "time_recall_limit": {
+    "type": "int",
+    "description": "【时间回看】最多带几条",
+    "default": 6
+  },
+  "daily_digest_enabled": {
+    "type": "bool",
+    "description": "【阶段记忆】每天把昨天聊天压成一条长期记忆",
+    "hint": "上午（默认 6 点后）用模型把昨天聊到的事、约定、他的状态总结成 2-4 句写进记忆终端，供以后召回。",
+    "default": true
+  },
+  "daily_digest_hour": {
+    "type": "int",
+    "description": "【阶段记忆】几点之后总结昨天",
+    "default": 6
+  },
+  "auto_learn_minutes": {
+    "type": "int",
+    "description": "【长期记忆】自动提炼间隔（分钟）",
+    "hint": "从最近私聊里抽事实的间隔，默认 15 分钟（原来是写死 30 分钟）。",
+    "default": 15
+  },
+  "memory_inject_max_chars": {
+    "type": "int",
+    "description": "【注入】每轮记忆最多多少个字",
+    "hint": "防止一次塞太多记忆挤占对话；按行截断，默认 600 字。",
+    "default": 600
+  },
+  "milestone_enabled": {
+    "type": "bool",
+    "description": "【里程碑】每 N 轮私聊压成一条长期记忆",
+    "hint": "攒够 N 轮（他说的话）就让模型把这段聊到的事压成 2-4 句写进记忆终端；原始聊天不删。",
+    "default": true
+  },
+  "milestone_every_turns": {
+    "type": "int",
+    "description": "【里程碑】每多少轮归档一次",
+    "default": 20
+  },
+  "milestone_min_messages": {
+    "type": "int",
+    "description": "【里程碑】至少多少条消息才归档",
+    "default": 12
+  },
+  "diary_enabled": {
+    "type": "bool",
+    "description": "写日记",
+    "default": true,
+    "hint": "每天 10 点前后用昨天的聊天和日程小日记写一篇，保存成 txt。"
+  },
+  "diary_time": {
+    "type": "string",
+    "description": "日记时间",
+    "default": "10:00",
+    "hint": "HH:MM，默认 10:00；到点后写「昨天」的日记，错过不自动补（面板「写昨天」可手动补）。"
+  },
+  "quote_group_probability": {
+    "type": "float",
+    "description": "群聊引用原消息的概率",
+    "hint": "不同发言人数达到阈值后，按这个概率引用；1.0=每次都引用（旧行为），0=从不引用。",
+    "default": 0.4
+  },
+  "schedule_mood_gain": {
+    "type": "float",
+    "description": "日程活动影响心情的强度",
+    "hint": "每小时按日程类别（上班/吃饭/休息/逛街/通勤）给真实心情加/减一点，0=关掉；默认 3，越大越明显。",
+    "default": 3
+  },
+  "schedule_day_types": {
+    "description": "日子类型：每天先按权重抽一种，再按类型生成日程",
+    "type": "list",
+    "default": [
+      {
+        "id": "workday",
+        "name": "上班日",
+        "enabled": true,
+        "weight": 5,
+        "scope": "weekday",
+        "guide": "常规上班日，两点一线：起床、通勤、上班、下班回家、睡觉。"
+      },
+      {
+        "id": "restday",
+        "name": "休息日",
+        "enabled": true,
+        "weight": 4,
+        "scope": "weekend",
+        "guide": "不上班，以待在家里为主：睡懒觉、收拾、散步、出去吃一顿。"
+      },
+      {
+        "id": "outing",
+        "name": "外出日",
+        "enabled": true,
+        "weight": 3,
+        "scope": "weekend",
+        "guide": "出门玩一整天：逛街、看展、去公园或海边，傍晚或晚上才回家。"
+      },
+      {
+        "id": "homebody",
+        "name": "宅家日",
+        "enabled": true,
+        "weight": 1,
+        "scope": "any",
+        "guide": "哪儿也不去，窝在家：睡到中午、点外卖、看剧看书。"
+      },
+      {
+        "id": "overtime",
+        "name": "加班日",
+        "enabled": true,
+        "weight": 1,
+        "scope": "weekday",
+        "guide": "活多的一天：一直忙到很晚，回家倒头就睡。"
+      },
+      {
+        "id": "slacking",
+        "name": "摸鱼日",
+        "enabled": true,
+        "weight": 1,
+        "scope": "weekday",
+        "guide": "名义上在上班，实际上一直找机会摸鱼。"
+      }
+    ],
+    "items": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "唯一标识",
+          "type": "string"
+        },
+        "name": {
+          "description": "类型名",
+          "type": "string"
+        },
+        "enabled": {
+          "description": "是否启用",
+          "type": "bool",
+          "default": true
+        },
+        "weight": {
+          "description": "抽取权重",
+          "type": "float",
+          "default": 1
+        },
+        "scope": {
+          "description": "适用：weekday / weekend / any",
+          "type": "string",
+          "default": "any"
+        },
+        "guide": {
+          "description": "给模型的指引",
+          "type": "string"
+        }
+      }
+    }
+  },
+  "voice_urge_threshold": {
+    "type": "float",
+    "description": "【语音】心流说「该用语音」的阈值（0-1）",
+    "hint": "心流判分里的 voice 是 0-10，换算成 0-1 后达到这个值，她就会收到「这条适合用语音」的提示；调低（比如 0.45）她更常用语音，调高就更少。",
+    "default": 0.6
+  },
+  "image_share_enable": {
+    "type": "bool",
+    "description": "主动分享照片",
+    "default": true,
+    "hint": "默认开：按下面各活动的概率补一张「我拍了张照」。睡觉/忙正事不会发；嫌多就把概率调低。"
+  },
+  "image_share_prob_eat": {
+    "type": "float",
+    "description": "【发图】在吃饭时的概率",
+    "default": 0.25,
+    "hint": "她在吃饭/喝咖啡/点外卖时，每条回复后按这个概率补一张。0=不在这时发。"
+  },
+  "image_share_prob_idle": {
+    "type": "float",
+    "description": "【发图】摸鱼发呆时的概率",
+    "default": 0.15,
+    "hint": "在摸鱼、刷手机、追剧、躺着时用这个概率。"
+  },
+  "image_share_prob_out": {
+    "type": "float",
+    "description": "【发图】出去玩时的概率",
+    "default": 0.2,
+    "hint": "出门、逛街、旅行、在路上时用这个概率。"
+  },
+  "image_share_prob_home": {
+    "type": "float",
+    "description": "【发图】在家时的概率",
+    "default": 0.1,
+    "hint": "在家、在宿舍、在客厅时用这个概率。"
+  },
+  "image_share_prob_other": {
+    "type": "float",
+    "description": "【发图】其他状态的概率",
+    "default": 0.05,
+    "hint": "识别不出具体活动时兜底用。睡觉、洗澡、开会、加班、上课、考试一律不发（概率 0）。"
+  },
+  "image_share_cooldown_minutes": {
+    "type": "int",
+    "description": "两次之间至少间隔（分钟）",
+    "default": 180,
+    "hint": "硬冷却，不管概率多大都不越过。0=不限制（不建议）。\n\n每天发几张由「相片」插件说了算（私聊默认不限、群聊按群每日上限），这里只管冷却和概率，不重复计数。"
+  },
+  "image_share_quote": {
+    "type": "bool",
+    "description": "发图时引用刚才那条消息",
+    "default": true,
+    "hint": "把补发的图挂在触发它的那条消息下面，聊天里能看出图对应哪句话；个别平台不认引用会自动去掉再发。"
+  },
+  "image_share_prompt_template": {
+    "type": "string",
+    "description": "分享照片的提示词模板",
+    "default": "自拍，{activity}，{place}，自然光，看向镜头",
+    "hint": "{activity} 和 {place} 会替换成她此刻在做什么、在哪；留空用默认自拍。"
+  },
+  "image_share_prefix": {
+    "type": "string",
+    "description": "发图前的一句话",
+    "default": "",
+    "hint": "留空就只发图，不配文字。"
+  },
+  "image_share_timeout": {
+    "type": "int",
+    "description": "出图超时（秒）",
+    "default": 90,
+    "hint": "后台任务等这么久还没出图就放弃并记一条日志，不会卡住聊天。生图慢的后端可以调到 120。"
+  },
+  "draw_enable": {
+    "type": "bool",
+    "description": "聊天里自动画图",
+    "default": true,
+    "hint": "默认开：他聊到吃的/在干嘛，或说「拍给我看看」时，用万象画卷生一张。要省钱或没装生图插件再关。"
+  },
+  "draw_trigger_mode": {
+    "type": "string",
+    "description": "【照片】画图触发方式",
+    "default": "both",
+    "options": [
+      "topic",
+      "explicit",
+      "both"
+    ],
+    "hint": "topic=话题触发；explicit=明确要图；both=都要。"
+  },
+  "draw_topic_keywords": {
+    "type": "string",
+    "description": "【照片】话题触发词",
+    "default": "吃什么,吃啥,吃点什么,想吃什么,在干嘛,在做什么,做什么,好饿,饿了,想喝,喝什么,喝啥",
+    "hint": "逗号分隔；命中后拿她刚才的回复当画面描述。"
+  },
+  "draw_explicit_keywords": {
+    "type": "string",
+    "description": "【照片】明确要图触发词",
+    "default": "画一张,画个,画一下,画一幅,画张,给我画,帮我画,替我画,来一张,来张,发张图,发个图,发一张,拍张,拍一张,拍照给我看看,拍照给我,拍给我看,拍给我看看,拍给我,照片给我看看,照片发我,发张照片,发张自拍,来张照片,发我一张,给我拍一张,拍一张给我,拍个照给我,拍来看看,拍拍看,想看看你,让我看看你,自拍,画我,来点图",
+    "hint": "逗号分隔；命中后用他这句话（或她上一条）当画面描述。"
+  },
+  "draw_prompt_max_chars": {
+    "type": "int",
+    "description": "【照片】画图描述最长字数",
+    "default": 80
+  },
+  "draw_cooldown_minutes": {
+    "type": "int",
+    "description": "【照片】画图冷却（分钟）",
+    "default": 30
+  },
+  "draw_max_per_hour": {
+    "type": "int",
+    "description": "【照片】每小时最多画几张",
+    "default": 3
+  },
+  "draw_max_per_day": {
+    "type": "int",
+    "description": "【照片】每天最多画几张",
+    "default": 10
+  },
+  "draw_delay_seconds": {
+    "type": "float",
+    "description": "【照片】画图前等待（秒）",
+    "default": 1.5,
+    "hint": "先让她的文字发出去，再开始画。"
+  },
+  "draw_cache_minutes": {
+    "type": "int",
+    "description": "【照片】同一画面复用时长（分钟）",
+    "default": 1440,
+    "hint": "同一句话/同一个画面在这段时间内复用同一张图：他在 QQ 问过、又到飞书问，发的是同一张，不重复花钱。0=每次都重新生成。"
+  },
+  "draw_scene_keywords": {
+    "type": "string",
+    "description": "【照片】额外场景/地点识别词",
+    "default": "",
+    "hint": "逗号分隔，追加到内置词表（公园/商场/咖啡/学校…）。聊天画图用它判断同一场景并复用缓存；面板「按提示词生成」也用它自动识别地点，两处共用，不用各填一份。"
+  },
+  "draw_owner_ids": {
+    "type": "string",
+    "description": "【照片】谁能触发画图",
+    "default": "",
+    "hint": "逗号分隔；留空则管理员和「相恋」关系可以。"
+  },
+  "draw_group_mode": {
+    "type": "string",
+    "description": "【照片】群聊放行策略",
+    "default": "at",
+    "options": [
+      "at",
+      "any",
+      "off"
+    ],
+    "hint": "at（默认）：群里必须真的 @ 她才画；any：群里任何人都能触发（慎用）；off：群聊一律不画。判定在终端本地完成，不叫模型。"
+  },
+  "photo_prompt_prefix": {
+    "type": "string",
+    "description": "【照片】照片提示词前缀",
+    "default": "手机随手拍，真实自然，生活感，"
+  },
+  "move_transition_minutes": {
+    "type": "int",
+    "description": "【日程】被他喊走时的路上时间（分钟）",
+    "default": 30,
+    "hint": "他说「回来吧/去超市」时，日程会先插一段「在路上」再到达，不让上一秒在景区下一秒到家。"
+  },
+  "move_hold_hours": {
+    "type": "int",
+    "description": "【日程】到达后保持多久（小时）",
+    "default": 3,
+    "hint": "到达目的地后这段时间的行程跟着改成在那儿；睡觉和吃饭那两格不动。"
+  },
+  "sleep_accept_after": {
+    "type": "int",
+    "description": "【睡眠】几点之后答应去睡",
+    "default": 23,
+    "hint": "他让她睡，只有这个点之后（或凌晨）才答应；之前会说还早。"
+  },
+  "sleep_wake_hour": {
+    "type": "int",
+    "description": "【睡眠】几点醒",
+    "default": 7,
+    "hint": "睡下之后这个点自动醒；醒来会写进日程和当天日记。"
+  },
+  "sleep_night_wake_chance": {
+    "type": "float",
+    "description": "【睡眠】半夜醒来的概率",
+    "default": 0.25,
+    "hint": "0~1。醒了会带一个原因（口渴/做梦/热醒/想他…），写进日程和日记，过一会儿再睡回去。"
+  },
+  "instinct_mode": {
+    "type": "bool",
+    "description": "本能模式（身体只给标签）",
+    "default": false,
+    "hint": "打开后身体事实只注入 [Body: Hunger=..., ts=...] 标签，不再写「饿得手发抖」这类长句；兜底喂食不变。先灰度再全量。"
+  },
+  "event_bus_enable": {
+    "type": "bool",
+    "description": "启用事件总线",
+    "default": true,
+    "hint": "插件交提案、终端审批并记回执。关掉后插件拿到的都是 allow，等同旧链路。"
+  },
+  "event_default_score": {
+    "type": "float",
+    "description": "事件默认心流分",
+    "default": 0.8,
+    "hint": "接心流之前的占位分：0.8 × 场景权重 ≥ 0.5 就放行。"
+  },
+  "event_retry_after": {
+    "type": "int",
+    "description": "失败回执重试窗口（秒）",
+    "default": 60,
+    "hint": "失败不长期占用幂等，过了这个时间同一个 event_id 可以重试。"
+  },
+  "baseline_private_money": {
+    "type": "float",
+    "description": "私聊花钱权重",
+    "default": 1,
+    "hint": "心流分 × 这个权重；1.0 = 不打折。"
+  },
+  "baseline_group_money": {
+    "type": "float",
+    "description": "群聊花钱权重",
+    "default": 0.3,
+    "hint": "群聊里花钱的分量：0.3 × 心流分，通常就过不了 0.5 的门槛。"
+  },
+  "baseline_group_complain": {
+    "type": "float",
+    "description": "群聊诉苦权重",
+    "default": 0.4,
+    "hint": "群聊里诉苦类行为的权重。"
+  },
+  "approve_threshold": {
+    "type": "float",
+    "description": "审批通过线",
+    "default": 0.5,
+    "hint": "加权后的分 ≥ 这个值才放行。"
+  },
+  "defer_group_money": {
+    "type": "bool",
+    "description": "群聊资金类暂缓",
+    "default": true,
+    "hint": "打开后群聊买东西/治疗一律 defer（不扣），私聊不受影响。"
+  },
+  "label_stale_seconds": {
+    "type": "int",
+    "description": "标签降权时间（秒）",
+    "default": 900
+  },
+  "label_drop_seconds": {
+    "type": "int",
+    "description": "标签丢弃时间（秒）",
+    "default": 1800
+  },
+  "mirror_enabled": {
+    "type": "bool",
+    "description": "主动照镜子",
+    "default": true,
+    "hint": "换上新衣服后自己拍一张（不发给任何人），看清自己现在的样子；照片进自我形象档案。"
+  },
+  "mirror_daily_cap": {
+    "type": "int",
+    "description": "照镜子每天上限",
+    "default": 1,
+    "hint": "每天最多照几次。每张都花钱，默认 1。"
+  },
+  "mirror_hour_from": {
+    "type": "int",
+    "description": "照镜子起始小时",
+    "default": 7,
+    "hint": "只在白天的这个小时之后照。"
+  },
+  "mirror_hour_to": {
+    "type": "int",
+    "description": "照镜子结束小时",
+    "default": 23,
+    "hint": "过了这个小时就不再照（夜里不折腾）。"
+  },
+  "mirror_min_gap_minutes": {
+    "type": "int",
+    "description": "两次照镜子最短间隔（分钟）",
+    "default": 90,
+    "hint": "同一套衣服不会重复照；换装太频繁时靠这个压住。"
+  },
+  "self_identity_prompt": {
+    "type": "bool",
+    "description": "收到图片时注入自我形象",
+    "default": true,
+    "hint": "只有他这一轮发了图才注入，平时不占 token。"
+  },
+  "self_face_memory": {
+    "type": "bool",
+    "description": "认出自己照片时写一条记忆",
+    "default": true,
+    "hint": "「他把那张发回来给我看，我认出来是我自己」，事件记忆，会淡。"
+  },
+  "schedule_city": {
+    "type": "string",
+    "description": "日程所在城市",
+    "hint": "留空则优先从人格提示词/世界观取城市；都没有时用默认城市。",
+    "default": ""
+  },
+  "schedule_home": {
+    "type": "string",
+    "description": "角色住址",
+    "hint": "留空则从人格提示词提取；没有就按城市自动生成（如 观山湖区·小窝）。",
+    "default": ""
+  },
+  "schedule_workplace": {
+    "type": "string",
+    "description": "角色所属集团",
+    "hint": "留空则从人格提示词/世界观提取所属集团；没有就自动生成。",
+    "default": ""
+  },
+  "schedule_car": {
+    "type": "string",
+    "description": "角色资产",
+    "hint": "车/房/奢侈品都能写（可留空）：留空就从人格提示词里提取。",
+    "default": ""
+  },
+  "schedule_swim_min_temp": {
+    "type": "int",
+    "description": "游泳最低气温（℃）",
+    "hint": "低于这个温度骨架不会安排游泳/水上项目。",
+    "default": 26
+  },
+  "schedule_swim_prob": {
+    "type": "float",
+    "description": "游泳日程概率",
+    "hint": "夏天天气好时，这一天被安排去游泳/玩水的概率（0~1）。",
+    "default": 0.12
+  },
+  "action_library_enable": {
+    "type": "bool",
+    "description": "接话动作库",
+    "default": true,
+    "hint": "每轮注入一张「接话动作」表（吃瓜/追问/半信半疑/接软的/起哄/跟着骂/撒娇）+ 2 条随机示范，压住「劝他、讲道理、点评他说话方式」。"
+  },
+  "emoji_enable": {
+    "type": "bool",
+    "description": "表情包",
+    "default": true,
+    "hint": "聊天里收到的小图自动收进表情库并打情绪标签；回复时按此刻情绪、10% 概率发一张（8 分钟冷却，久不发会保底）。"
+  },
+  "taunt_enable": {
+    "type": "bool",
+    "description": "被骂/被开黄腔/有人贬低阿墨时，允许她反击（不带脏字）",
+    "default": true,
+    "hint": "开着的时候，判定到 2 级以上会强制回一条，提示词里给她「可以凶」的授权：指出对方逻辑漏洞、把话还回去、表示嫌弃，不带脏字也不碰身体和性。关掉就还是现在这种顺着说的样子。"
+  },
+  "auto_accept_friend": {
+    "type": "bool",
+    "description": "收到好友申请自动通过",
+    "default": true,
+    "hint": "通过后会把对方加进社交圈名单（./circle 能看到）。不喜欢谁直接在 QQ 里删好友。"
+  },
+  "auto_accept_group_invite": {
+    "type": "bool",
+    "description": "有人邀请她进群自动接受（默认关）",
+    "default": false,
+    "hint": "默认关：任何群拉她都进，容易被塞进乱七八糟的群。要开的话自己看清是哪个群。"
+  },
+  "taunt_report_lover": {
+    "type": "bool",
+    "description": "被人越线骚扰时，私下跟恋人告一状",
+    "default": true,
+    "hint": "只在她被判为 3 级（黄腔/性骚扰）时发，带原话和群名，同一个恋人半小时最多一次；他自己在场时不会告。"
+  },
+  "aux_provider_polish": {
+    "type": "string",
+    "description": "润色/去八股用的模型（留空=主模型）",
+    "hint": "留空 = 直接用主模型（推荐）。想省钱可以填便宜模型的 id，多个用英文逗号分隔，按顺序取第一个可用的；供应商改名或被删时这里是唯一要改的地方，代码里不再写死任何 provider id。",
+    "default": ""
+  },
+  "aux_provider_judge": {
+    "type": "string",
+    "description": "判分/预筛用的模型（留空=主模型）",
+    "hint": "留空 = 直接用主模型（推荐）。想省钱可以填便宜模型的 id，多个用英文逗号分隔，按顺序取第一个可用的；供应商改名或被删时这里是唯一要改的地方，代码里不再写死任何 provider id。",
+    "default": ""
+  },
+  "aux_provider_extract": {
+    "type": "string",
+    "description": "抽事实用的模型（留空=主模型）",
+    "hint": "留空 = 直接用主模型（推荐）。想省钱可以填便宜模型的 id，多个用英文逗号分隔，按顺序取第一个可用的；供应商改名或被删时这里是唯一要改的地方，代码里不再写死任何 provider id。",
+    "default": ""
+  },
+  "model_tier_light": {
+    "type": "string",
+    "description": "五档路由·轻量档：分类/情绪线索识别/信息抽取（留空=回落既有 aux_provider_classify/emotion/extract/judge，再落主模型）",
+    "hint": "蓝图 B1 ④ 五档认知路由：模型是认知计算工具，不是人格本身（人格状态在 psyche/state，不进模型层）。多个候选用英文逗号分隔，按顺序取第一个可用的；留空不破坏现网。",
+    "default": ""
+  },
+  "model_tier_mid": {
+    "type": "string",
+    "description": "五档路由·中等档：日常理解/关系分析/事件总结（留空=回落既有 aux_provider_understand/relation/summarize，再落主模型）",
+    "hint": "轻量档不可用时的降级承接档（轻量失败→中等→主模型）。多个候选用英文逗号分隔；留空不破坏现网。",
+    "default": ""
+  },
+  "model_tier_strong": {
+    "type": "string",
+    "description": "五档路由·强推理档：复杂决策/长期规划/价值冲突（留空=回落既有 aux_provider_decide/plan/reflect，再落主模型）",
+    "hint": "只给真正需要推理的任务用（decide/plan/reflect/conflict）；日常任务别占这档，省成本。多个候选用英文逗号分隔；留空不破坏现网。",
+    "default": ""
+  },
+  "model_tier_gen": {
+    "type": "string",
+    "description": "五档路由·生成档：自然语言表达/日常对话（留空=直接用主模型，persona/chat 既有）",
+    "hint": "生成档默认就是主模型——人格表达走既有 persona/chat 链路，一般不需要另配；只有想把表达拆到别的模型时才填。",
+    "default": ""
+  },
+  "model_tier_embed": {
+    "type": "string",
+    "description": "五档路由·嵌入档：记忆检索/相似事件匹配（留空=走平台 local_semantic/memory_embeddings 既有路由）",
+    "hint": "嵌入检索本来就由平台侧（026 local_semantic + 065 memory_embeddings）负责，这里只是给路由层留个接入口；一般留空。",
+    "default": ""
+  },
+  "persona_template_path": {
+    "type": "string",
+    "description": "人格模板文件路径（留空=用 AstrBot 人格设定）",
+    "hint": "留空就按 AstrBot「人格设定」里那份原文解析成字段档案；填了就从这个文件读（UTF-8，字段写成「字段名：内容」）。模板原文是唯一权威档案，解析结果只做索引，不改原文。",
+    "default": ""
+  },
+  "voice_guard_enable": {
+    "type": "bool",
+    "description": "出口本地润色（去鱼八股/AI腔）",
+    "hint": "纯本地规则，不调模型、不花 token；出错一律用原文。关掉就完全不动她的措辞。",
+    "default": true
+  },
+  "polish_model_rate": {
+    "type": "float",
+    "description": "空评价句「模型重写」的触发比例（0~1）",
+    "hint": "规范第八节：输出润色默认不应每轮调用。只在本地判定为「空评价/八股」时才可能触发，1.0=每次重写，0.5=抽一半，0=完全不调模型（用原文）。",
+    "default": 1
+  },
+  "enable": {
+    "type": "bool",
+    "description": "启用生图",
+    "default": true,
+    "hint": "总开关。关掉后任何触发词和 /amoimage 都不响应。"
+  },
+  "mount_only": {
+    "type": "bool",
+    "description": "只当执行者（中央集权）",
+    "default": true,
+    "hint": "开着：聊天里的生图/拍照/换装都由陪伴插件 Amo 判定并下发，本插件只管出图和造型，不抢答、不自己发消息。关掉：本插件自己认关键词（Amo 没装时才需要）。"
+  },
+  "provider": {
+    "type": "string",
+    "description": "生图后端类型",
+    "default": "openai",
+    "options": [
+      "openai",
+      "openai_chat",
+      "gemini",
+      "custom"
+    ],
+    "hint": "自己挑生图网站/服务：openai=OpenAI 兼容接口（OpenAI、硅基流动、智谱、通义万相/百炼、one-api/new-api 网关都选它；Replicate/Stability 可经网关转成 OpenAI 兼容后接入）；openai_chat=只开了 Chat 通道的代理；gemini=Google 原生；custom=本地 SD 反代、ComfyUI 等任意同步端点直连（自己填 URL 和请求体）。"
+  },
+  "api_base": {
+    "type": "string",
+    "description": "生图后端地址",
+    "default": "",
+    "hint": "OpenAI 兼容接口的根地址，插件会请求 {api_base}/images/generations。自建（one-api / new-api / SD WebUI 兼容层）填自己的地址，不要带结尾斜杠。"
+  },
+  "api_key": {
+    "type": "string",
+    "description": "生图后端密钥",
+    "default": "",
+    "hint": "只存在本机配置里，不会写进日志。留空则只用不需要鉴权的自建后端。"
+  },
+  "model": {
+    "type": "string",
+    "description": "生图模型",
+    "default": "",
+    "hint": "填后端自己的模型名（各家不同，例如 gpt-image-1 / Kwai-Kolors/Kolors / black-forest-labs/FLUX.1-schnell）。留空则不发送 model 字段，交给后端默认。",
+    "options": [
+      "gpt-image-2.6-sunburst",
+      "gpt-image-2.5-flare",
+      "gpt-image-2.5-sunburst",
+      "gpt-image-2.6-flare"
+    ]
+  },
+  "size": {
+    "type": "string",
+    "description": "图片尺寸",
+    "default": "1024x1024",
+    "hint": "常见值 1024x1024 / 1024x1536 / 1536x1024。不同后端支持范围不同，报错时先查这里。"
+  },
+  "aspect_ratio": {
+    "type": "string",
+    "description": "宽高比（可选）",
+    "default": "",
+    "hint": "Gemini 用 1:1 / 3:4 / 16:9 这类；留空按 size 自动换算。OpenAI 兼容后端忽略。"
+  },
+  "n": {
+    "type": "int",
+    "description": "每次张数",
+    "default": 1,
+    "hint": "建议 1，多张会明显变慢也更费额度。"
+  },
+  "quality": {
+    "type": "string",
+    "description": "质量",
+    "default": "",
+    "hint": "可选 auto / low / medium / high，留空就不发这个字段（兼容不支持的后端）。"
+  },
+  "style": {
+    "type": "string",
+    "description": "风格",
+    "default": "",
+    "hint": "可选 vivid / natural，留空就不发这个字段。"
+  },
+  "chat_modalities": {
+    "type": "bool",
+    "description": "Chat 通道要求图片模态",
+    "default": false,
+    "hint": "只有 openai_chat 且后端要求 modalities=[image,text] 时才打开；普通 Chat 代理不要开。"
+  },
+  "timeout": {
+    "type": "float",
+    "description": "超时秒数",
+    "default": 90,
+    "hint": "生图比聊天慢，建议不低于 60；超时会回一句人设化的失败话术。"
+  },
+  "custom_url": {
+    "type": "string",
+    "description": "自定义后端完整 URL",
+    "default": "",
+    "hint": "provider=custom 时必填，例如 https://api.example.com/v1/draw。不会自动拼路径。"
+  },
+  "custom_body": {
+    "type": "string",
+    "description": "自定义请求体模板",
+    "default": "{\"prompt\": \"{prompt}\", \"model\": \"{model}\", \"size\": \"{size}\", \"n\": {n}}",
+    "hint": "合法 JSON；{prompt}/{model}/{size} 会替换成转义后的值，{n} 是数字。"
+  },
+  "custom_response_path": {
+    "type": "string",
+    "description": "自定义响应路径",
+    "default": "",
+    "hint": "例如 data.images[0].url 或 candidates[0].content.parts[0].inlineData.data；留空走通用解析。"
+  },
+  "character_appearance": {
+    "type": "string",
+    "description": "人物外观",
+    "default": "",
+    "hint": "拼在提示词最前面，保证每次画出来是同一个人。例如「银灰长发、琥珀色眼睛、米色开衫」。留空只画提示词本身。"
+  },
+  "core_appearance": {
+    "type": "string",
+    "description": "核心外貌（Core_Appearance）",
+    "default": "",
+    "hint": "她自己认人的依据，也是生图提示词最前面那段。格式：年龄，身高，体重，脸型，发色发型，瞳色，体型，标志性特征（例：25岁，165cm，50kg，圆脸，黑色长直发，深棕色眼睛，体型匀称，皮肤干净）。改了等于换脸；留空则用通用默认长相。"
+  },
+  "self_face_max_distance": {
+    "type": "int",
+    "description": "自我形象比对容差",
+    "default": 12,
+    "hint": "64 位感知哈希允许多少位不同。重新压缩通常 0~8；调大到 14~16 能认更花的裁剪，但误判风险上升。"
+  },
+  "self_face_archive_max": {
+    "type": "int",
+    "description": "自我形象档案最大张数",
+    "default": 1500,
+    "hint": "每张约 0.5MB。超了只按时间删最老的，绝不覆盖。"
+  },
+  "character_gender": {
+    "type": "string",
+    "description": "角色性别",
+    "default": "自动",
+    "options": [
+      "自动",
+      "女",
+      "男"
+    ],
+    "hint": "不写性别时模型容易画成男生；自动=看外观/角色描述，判断不出按女生。"
+  },
+  "camera_mode": {
+    "type": "string",
+    "description": "拍摄角度",
+    "default": "自动",
+    "options": [
+      "自动",
+      "自拍",
+      "他拍"
+    ],
+    "hint": "自动=拍自己用前置自拍、拍别人/别的东西用第三人称他拍；也可以强制一种。"
+  },
+  "character_persona": {
+    "type": "string",
+    "description": "角色名 / 一句话人设",
+    "default": "",
+    "hint": "写进提示词「角色：…」，把画面和人格接上；留空自动用陪伴的人格名。"
+  },
+  "use_memory_context": {
+    "type": "bool",
+    "description": "接记忆上下文",
+    "default": true,
+    "hint": "打开后会用数据插件（Astr_Amo_data）最近的对话补提示词，让画面接得上剧情；数据插件没装或报错就静默跳过。"
+  },
+  "memory_context_limit": {
+    "type": "int",
+    "description": "上下文条数",
+    "default": 6,
+    "hint": "取最近几条对话做画面参考，太多会把提示词挤爆。"
+  },
+  "allow_private": {
+    "type": "bool",
+    "description": "私聊可用",
+    "default": true,
+    "hint": "关掉后私聊不响应生图。"
+  },
+  "allow_group": {
+    "type": "bool",
+    "description": "群聊可用",
+    "default": true,
+    "hint": "关掉后群里不响应生图。"
+  },
+  "quote_in_group": {
+    "type": "bool",
+    "description": "群里引用原消息",
+    "default": true,
+    "hint": "群里发图时引用触发它的那条消息，方便对上是在画什么；私聊永远不引用。"
+  },
+  "keywords": {
+    "type": "list",
+    "description": "触发词",
+    "default": [
+      "画一张",
+      "画个",
+      "帮我画",
+      "生成图片",
+      "来张图",
+      "画张"
+    ],
+    "hint": "消息里出现这些词就尝试生图；后面跟的内容当作提示词。"
+  },
+  "cooldown_seconds": {
+    "type": "int",
+    "description": "冷却秒数",
+    "default": 30,
+    "hint": "同一个人两次生图之间的最小间隔，0 表示不限制。"
+  },
+  "safe_mode": {
+    "type": "bool",
+    "description": "内容边界",
+    "default": true,
+    "hint": "私聊只拦露骨裸体 / 性器官 / 性行为 / 未成年相关；群聊额外拦「只穿内衣 / 比基尼 / 情趣内衣」。关闭后不拦，不建议。"
+  },
+  "blocked_reply": {
+    "type": "string",
+    "description": "被拦时的回复",
+    "default": "",
+    "hint": "留空 = 用内置的人话（「这个不拍」这类）。命中内容边界时回一句，不透露具体原因。"
+  },
+  "private_daily_limit": {
+    "type": "int",
+    "description": "私聊每日次数",
+    "default": 0,
+    "hint": "0=不限量，按人算；私聊仍受「冷却秒数」限制。"
+  },
+  "group_daily_limit": {
+    "type": "int",
+    "description": "群聊每日次数",
+    "default": 5,
+    "hint": "按群算，每个群每天最多几张；0=不限。"
+  },
+  "reply_prefix": {
+    "type": "string",
+    "description": "发送前缀",
+    "default": "",
+    "hint": "发图前带一句话，例如「画好啦」。留空就只发图。"
+  },
+  "error_reply": {
+    "type": "string",
+    "description": "失败话术",
+    "default": "",
+    "hint": "留空 = 用内置的人话（「等我一下，晚点拍给你」这类，随机一条）。不建议写「画不出来」，那不像人说话。"
+  },
+  "request_style": {
+    "type": "string",
+    "description": "请求参数风格",
+    "default": "auto",
+    "hint": "auto=先用 OpenAI 的 size/n，400 时自动换 image_size/batch_size 再试一次并把成功的记下来；也可强制 openai 或 aliases。"
+  },
+  "photo_keywords": {
+    "type": "list",
+    "description": "拍照触发词",
+    "default": [
+      "拍张照",
+      "拍一张",
+      "拍个照",
+      "拍张照片",
+      "拍一张照片",
+      "自拍",
+      "来张自拍",
+      "发张照片"
+    ],
+    "hint": "说这些话也会触发，但不带具体描述时用下面的默认提示词。"
+  },
+  "photo_default_prompt": {
+    "type": "string",
+    "description": "拍照默认提示词",
+    "default": "自拍，日常光线，自然表情，看向镜头",
+    "hint": "「给我拍张照」这种没内容的请求，用它来生成。"
+  },
+  "character_hairstyle": {
+    "type": "string",
+    "description": "发型（固定）",
+    "default": "",
+    "hint": "每天都一样的发型，例如「黑色长直发，齐刘海」。不填就只靠 character_appearance。"
+  },
+  "character_outfits": {
+    "type": "list",
+    "description": "服装池（按天固定）",
+    "default": [],
+    "hint": "每行一套。同一天固定穿其中一套；日程里出现「换衣服 / 洗澡」这类事件、且和上一次换装隔了冷却时间，才会换下一套。留空则用内置保底服装池，保证服装不随机。"
+  },
+  "outfit_change_keywords": {
+    "type": "list",
+    "description": "换装触发词",
+    "default": [
+      "换衣服",
+      "换装",
+      "洗澡",
+      "换上",
+      "换一身"
+    ],
+    "hint": "日程活动里出现这些词，算一次换装，当天造型往后挪一套。"
+  },
+  "outfit_change_cooldown_minutes": {
+    "type": "int",
+    "description": "换装冷却（分钟）",
+    "default": 60,
+    "hint": "日程里两条换装事件至少隔这么久才算两次；避免「换裙子」「换外套」连着跳好几套。"
+  },
+  "lock_scene_to_schedule": {
+    "type": "bool",
+    "description": "场景锁定日程地点",
+    "default": true,
+    "hint": "打开后，画出来的场景就是她日程里此刻所在地点，不会上一秒景区下一秒别处；关掉则不限制。"
+  },
+  "negative_prompt": {
+    "type": "string",
+    "description": "负面提示词",
+    "default": "different face, different hairstyle, different clothes, different person, change location, other scenic spot, blurry, low quality, extra fingers",
+    "hint": "支持 negative_prompt 的后端（Kolors / SiliconFlow 等）会带上；不支持的会自动去掉重试，不会报错。留空则不传。"
+  },
+  "batch_max": {
+    "type": "int",
+    "description": "一条指令最多几张",
+    "default": 4,
+    "hint": "用换行、分号或竖线分隔多个提示词，一次画完一次性发出。设 1 = 关闭批量。"
+  },
+  "voice_enable": {
+    "type": "bool",
+    "description": "启用语音",
+    "hint": "语音总开关；不影响图片生成。",
+    "default": true
+  },
+  "voice_group_enable": {
+    "type": "bool",
+    "description": "允许群聊发语音",
+    "hint": "默认关闭；群聊还受每天条数和最小间隔限制。",
+    "default": false
+  },
+  "voice_auto_fallback": {
+    "type": "bool",
+    "description": "兜底转语音",
+    "hint": "明确要求语音但只收到文字时，补发语音。",
+    "default": true
+  },
+  "voice_read_relation": {
+    "type": "bool",
+    "description": "参考关系度决定语气",
+    "hint": "参考终端内的关系阶段调整开口与语气。",
+    "default": true
+  },
+  "voice_schedule_aware": {
+    "type": "bool",
+    "description": "参考日程决定场景",
+    "hint": "按在家、外出、睡觉等场景选择音色。",
+    "default": true
+  },
+  "voice_speak_threshold": {
+    "type": "float",
+    "description": "语音开口阈值（0-1）",
+    "hint": "兜底规则使用；越高越少自动开口。",
+    "default": 0.6
+  },
+  "voice_daily_quota": {
+    "type": "int",
+    "description": "群聊每天语音条数上限",
+    "hint": "所有群共用；0 表示不限，私聊不占额度。",
+    "default": 10
+  },
+  "voice_cooldown_seconds": {
+    "type": "int",
+    "description": "群聊语音最小间隔（秒）",
+    "hint": "只限制群聊，防止连续刷屏。",
+    "default": 240
+  },
+  "voice_private_cooldown_seconds": {
+    "type": "int",
+    "description": "私聊语音最小间隔（秒）",
+    "hint": "0 表示私聊不冷却。",
+    "default": 0
+  },
+  "voice_max_chars": {
+    "type": "int",
+    "description": "每段语音字数上限",
+    "hint": "整条语音总长约为该值乘最多分段数。",
+    "default": 80
+  },
+  "voice_max_segments": {
+    "type": "int",
+    "description": "最多语音分段数",
+    "hint": "长句按标点切分，最多分几段。",
+    "default": 2
+  },
+  "voice_speed": {
+    "type": "float",
+    "description": "语音语速（0.5-2.0）",
+    "hint": "1.0 为正常语速。",
+    "default": 1
+  },
+  "voice_volume": {
+    "type": "float",
+    "description": "语音音量（0.1-2.0）",
+    "hint": "1.0 为正常音量。",
+    "default": 1
+  },
+  "voice_provider": {
+    "type": "string",
+    "description": "语音合成后端（网站/服务）",
+    "default": "",
+    "options": [
+      "edge",
+      "openai",
+      "elevenlabs",
+      "azure",
+      "custom",
+      "breeze"
+    ],
+    "hint": "自己挑语音服务：留空=沿用语音专属配置（/sp 面板）。edge=微软 Edge 朗读（免费，需装 edge-tts）；openai=OpenAI TTS 或任何 OpenAI 兼容 /audio/speech（含 one-api/new-api 网关、本地 GPT-SoVITS/CosyVoice 的兼容接口）；elevenlabs=ElevenLabs；azure=Azure Speech；custom=自定义端点（本地 GPT-SoVITS 原生接口等）；breeze=Breeze Blue。"
+  },
+  "voice_api_base": {
+    "type": "string",
+    "description": "语音服务地址",
+    "default": "",
+    "hint": "留空=沿用语音专属配置。openai 填如 https://api.openai.com/v1 或自己的网关地址；elevenlabs 填 https://api.elevenlabs.io；azure 填 https://<区域>.tts.speech.microsoft.com；custom 填完整接口 URL。"
+  },
+  "voice_api_key": {
+    "type": "string",
+    "description": "语音服务密钥",
+    "default": "",
+    "hint": "留空=沿用语音专属配置，不会清掉已配好的密钥。想更换/清空请到语音面板（/sp）操作。只存本机，不写日志。"
+  },
+  "voice_model": {
+    "type": "string",
+    "description": "语音模型",
+    "default": "",
+    "hint": "留空=后端默认。OpenAI TTS：tts-1 / tts-1-hd / gpt-4o-mini-tts；ElevenLabs：eleven_multilingual_v2 等；Azure/Edge/Breeze 可留空。"
+  },
+  "voice_default_voice": {
+    "type": "string",
+    "description": "默认音色",
+    "default": "",
+    "hint": "留空=沿用语音专属配置。OpenAI：alloy/nova/echo 等；ElevenLabs：voice_id；Edge/Azure：zh-CN-XiaoxiaoNeural 等。"
+  },
+  "voice_edge_voice": {
+    "type": "string",
+    "description": "Edge 兜底音色",
+    "default": "",
+    "hint": "Edge 朗读兜底用的音色（如 zh-CN-XiaoxiaoNeural）；留空用内置默认。"
+  },
+  "social_enabled": {
+    "type": "bool",
+    "description": "启用社交身份与 QQ 空间",
+    "hint": "总开关。关掉后身份对账、受话别名、空间读写都不跑，聊天不受影响。",
+    "default": true
+  },
+  "social_identity_sync_minutes": {
+    "type": "int",
+    "description": "身份对账间隔（分钟）",
+    "hint": "多久核对一次 QQ 昵称/人格名。改名、pending 恢复都靠它。",
+    "default": 30
+  },
+  "social_user_rename": {
+    "type": "bool",
+    "description": "允许他/管理员在聊天里让她改名",
+    "hint": "只在恋人/管理员明确说「改名叫X / 把你名字改成X」时触发，后台执行。",
+    "default": true
+  },
+  "social_feed_poll_enabled": {
+    "type": "bool",
+    "description": "轮询 QQ 空间动态（只读）",
+    "hint": "只把好友动态缓存下来判重，不会自动点赞/评论。",
+    "default": true
+  },
+  "social_feed_poll_minutes": {
+    "type": "int",
+    "description": "空间动态轮询间隔（分钟）",
+    "hint": "失败会在 5 分钟后重试。",
+    "default": 20
+  },
+  "social_scheduler_enabled": {
+    "type": "bool",
+    "description": "启用自主社交调度",
+    "hint": "挂在现有心跳里，不新增调度器；关掉后只会对账/缓存。",
+    "default": true
+  },
+  "social_follow_behavior": {
+    "type": "bool",
+    "description": "说说读日程行为",
+    "hint": "这一格写着不适合社交（睡觉/上班/路上）就不发；关掉回到只看每天条数",
+    "default": true
+  },
+  "social_autopost_enabled": {
+    "type": "bool",
+    "description": "允许她自主发说说",
+    "hint": "由模型决定要不要发，预算和隐私是硬约束。",
+    "default": true
+  },
+  "social_post_daily_max": {
+    "type": "int",
+    "description": "每天最多发几条说说",
+    "hint": "默认 1 条。",
+    "default": 1
+  },
+  "social_post_min_interval_hours": {
+    "type": "int",
+    "description": "两条说说的最小间隔（小时）",
+    "hint": "跨天也算，避免半夜连着发。",
+    "default": 6
+  },
+  "social_post_check_minutes": {
+    "type": "int",
+    "description": "多久考虑一次要不要发说说（分钟）",
+    "hint": "每次会调用一次小判断（几百 token），嫌费可以调大。",
+    "default": 180
+  },
+  "social_interact_enabled": {
+    "type": "bool",
+    "description": "允许她给好友动态点赞/评论",
+    "hint": "只处理新出现的动态，自己的说说跳过，每条只处理一次。",
+    "default": true
+  },
+  "social_interact_check_minutes": {
+    "type": "int",
+    "description": "多久看一次好友动态（分钟）",
+    "hint": "默认 60 分钟。",
+    "default": 60
+  },
+  "social_like_daily_max": {
+    "type": "int",
+    "description": "每天最多点赞几条",
+    "hint": "默认 3 条。",
+    "default": 3
+  },
+  "social_comment_daily_max": {
+    "type": "int",
+    "description": "每天最多评论几条",
+    "hint": "默认 2 条。",
+    "default": 2
+  },
+  "social_avatar_nudge_days": {
+    "type": "int",
+    "description": "头像用多少天后开始提醒她可以换",
+    "hint": "默认 21 天。只在上线时给一行提示，换不换她自己定，不是硬限制。",
+    "default": 21
+  },
+  "social_nickname_autonomy": {
+    "type": "bool",
+    "description": "允许她自己决定改 QQ 昵称",
+    "hint": "有 45 天下限、合法性校验、改完回读确认。",
+    "default": true
+  },
+  "social_nickname_min_days": {
+    "type": "int",
+    "description": "自主改名最少隔几天（0 = 不限制）",
+    "hint": "默认 0：昵称跟名字不是一回事，随时能换。填 >0 才会真的按天数拦。",
+    "default": 0
+  },
+  "social_privacy_extra_words": {
+    "type": "string",
+    "description": "发说说额外禁发的词（逗号分隔）",
+    "hint": "内置已拦链接、长数字、金额、住址、私聊来源，这里再加你不想公开的词。",
+    "default": ""
+  },
+  "unified_state": {
+    "type": "bool",
+    "description": "统一状态架构（AmoState）",
+    "default": true,
+    "hint": "对话状态/机会池/行为裁决。关掉退回各自判断的旧行为。"
+  },
+  "conversation_hold_minutes": {
+    "type": "int",
+    "description": "对话压住主动行为的窗口（分钟）",
+    "default": 10,
+    "hint": "他刚说过话的这段时间内，仪式/主动/场景机会都不抢方向盘。"
+  },
+  "behavior_judge_threshold": {
+    "type": "float",
+    "description": "行为裁决阈值",
+    "default": 0.5,
+    "hint": "低于这个分就不做。太高会变得很闷，太低会变得很吵。"
+  },
+  "expression_system_enabled": {
+    "type": "bool",
+    "description": "表达系统（08：十要素资产×人格状态约束×沉默策略）",
+    "hint": "纯本地；表达内容受 PsycheState（心情/关系/信任）和真实上下文约束，不是每轮重新生成标准答案。关掉即回到无表达约束的行为。",
+    "default": true
+  }
+}

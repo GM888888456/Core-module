@@ -1,0 +1,15 @@
+{
+  "metadata": {
+    "display_name": "DeepSeek Harness Amo Relationship"
+  },
+  "views": {
+    "dashboard": {
+      "title": "智慧幻方：关系"
+    }
+  },
+  "pages": {
+    "dashboard": {
+      "title": "智慧幻方：关系"
+    }
+  }
+}

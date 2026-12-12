@@ -1,0 +1,18 @@
+name: DeepSeek_Harness_Amo_Market
+display_name: 智慧幻方：公司
+plugin_order: 50
+desc: 智慧幻方：公司：菜市场、外卖、堂食、药房、服装、首饰、美妆、酒店、车票、景区、会员，按当地城市生成现实价格；只提供数据，判定与扣款在终端和金融
+short_desc: 智慧幻方：公司
+version: 1.0.0
+author: 墨辞烟
+astrbot_version: ">=4.5.7"
+repo: https://github.com/GM888888456/DeepSeek_Harness_Amo_Market/
+support_platforms:
+  - aiocqhttp
+  - lark
+  - dingtalk
+  - telegram
+tags:
+  - 世态
+  - 市场
+  - 物价

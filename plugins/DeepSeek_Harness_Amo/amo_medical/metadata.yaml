@@ -1,0 +1,17 @@
+name: DeepSeek_Harness_Amo_Medical
+display_name: 智慧幻方：医疗
+plugin_order: 40
+desc: 智慧幻方：医疗：分级病情、治疗报价、医保报销、生理期，治病前先向终端申请扣款
+short_desc: 智慧幻方：医疗
+version: 1.0.0
+author: 墨辞烟
+astrbot_version: ">=4.5.7"
+repo: https://github.com/GM888888456/DeepSeek_Harness_Amo_Medical/
+support_platforms:
+  - aiocqhttp
+  - lark
+  - dingtalk
+  - telegram
+tags:
+  - 医院
+  - 健康

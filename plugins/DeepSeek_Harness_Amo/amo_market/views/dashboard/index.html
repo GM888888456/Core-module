@@ -1,0 +1,835 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#f2f2f7" />
+  <title>智慧幻方科技集团 · 经营台</title>
+<style id="terminal-copy">
+  /* ============================================================
+     智慧幻方科技集团 · 经营台 — 陪伴插件视觉语言（2026-12-07 改造）
+     与终端面板、金融经营台同一套 --t-* token（亮/暗）；模块页按陪伴
+     page-* 的信息架构：一卡一模块、head 即 panelHead、列表即 master 流；
+     换页/换卡带入场动效，reduced-motion 下退化为瞬时终态。
+     ============================================================ */
+  :root {
+    color-scheme: light;
+    --t-canvas: #f6f5f9;
+    --t-surface: #ffffff;
+    --t-surface-soft: #f7f6fa;
+    --t-surface-sunken: #f1eff6;
+    --t-line: #e9e7f0;
+    --t-line-firm: #d9d6e3;
+    --t-text: #221e30;
+    --t-text-soft: #575164;
+    --t-text-faint: #8d8799;
+    --t-accent: #d5478f;
+    --t-accent-hover: #e0619e;
+    --t-accent-quiet: rgba(213, 71, 143, .08);
+    --t-accent-ring: rgba(213, 71, 143, .18);
+    --t-risk: #e5484d;
+    --t-risk-quiet: rgba(229, 72, 77, .08);
+    --t-ok: #17966b;
+    --t-ok-quiet: rgba(23, 150, 107, .10);
+    --t-warn: #a16207;
+    --t-shadow: 0 1px 2px rgba(28, 24, 44, .05);
+    --t-shadow-lift: 0 1px 2px rgba(28, 24, 44, .04), 0 4px 14px rgba(28, 24, 44, .06);
+    --t-scrim: rgba(24, 20, 36, .40);
+    --r-sm: 8px; --r-md: 12px; --r-lg: 16px;
+    /* 旧变量别名：首段样式与 JS 内联引用继续走它们 */
+    --bg1: var(--t-canvas); --bg2: var(--t-canvas);
+    --card: var(--t-surface); --line: var(--t-line);
+    --text: var(--t-text); --muted: var(--t-text-faint);
+    --pink: var(--t-accent); --pink2: var(--t-risk);
+    --ok: var(--t-ok); --hover: var(--t-surface-soft);
+    --track: rgba(34, 30, 48, .07);
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --t-canvas: #15141a; --t-surface: #1e1d25; --t-surface-soft: #262430; --t-surface-sunken: #2a2834;
+    --t-line: #2e2c38; --t-line-firm: #3d3a4a;
+    --t-text: #eceaf3; --t-text-soft: #b3adc0; --t-text-faint: #8b8598;
+    --t-accent: #ee6fae; --t-accent-hover: #f28cc0;
+    --t-accent-quiet: rgba(238, 111, 174, .12); --t-accent-ring: rgba(238, 111, 174, .26);
+    --t-risk: #f0656a; --t-risk-quiet: rgba(240, 101, 106, .12);
+    --t-ok: #35c08b; --t-ok-quiet: rgba(53, 192, 139, .12);
+    --t-warn: #d9a441;
+    --t-shadow: 0 1px 2px rgba(0, 0, 0, .35);
+    --t-shadow-lift: 0 1px 2px rgba(0, 0, 0, .30), 0 6px 18px rgba(0, 0, 0, .32);
+    --t-scrim: rgba(0, 0, 0, .55);
+    --track: rgba(236, 234, 243, .09);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --t-canvas: #15141a; --t-surface: #1e1d25; --t-surface-soft: #262430; --t-surface-sunken: #2a2834;
+      --t-line: #2e2c38; --t-line-firm: #3d3a4a;
+      --t-text: #eceaf3; --t-text-soft: #b3adc0; --t-text-faint: #8b8598;
+      --t-accent: #ee6fae; --t-accent-hover: #f28cc0;
+      --t-accent-quiet: rgba(238, 111, 174, .12); --t-accent-ring: rgba(238, 111, 174, .26);
+      --t-risk: #f0656a; --t-risk-quiet: rgba(240, 101, 106, .12);
+      --t-ok: #35c08b; --t-ok-quiet: rgba(53, 192, 139, .12);
+      --t-warn: #d9a441;
+      --t-shadow: 0 1px 2px rgba(0, 0, 0, .35);
+      --t-shadow-lift: 0 1px 2px rgba(0, 0, 0, .30), 0 6px 18px rgba(0, 0, 0, .32);
+      --t-scrim: rgba(0, 0, 0, .55);
+      --track: rgba(236, 234, 243, .09);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; width: 100%; max-width: 100%; overflow-x: hidden; }
+  body {
+    background: var(--t-canvas); color: var(--t-text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+    padding: max(16px, env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+  }
+  ::selection { background: var(--t-accent-quiet); }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: var(--t-line-firm); border-radius: 99px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+
+  .wrap { width: 100%; max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 4px 2px; }
+  .brand { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 650; letter-spacing: .2px;
+    min-width: 0; max-width: 68%; }
+  .brand-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--t-accent);
+    box-shadow: 0 0 0 3px var(--t-accent-quiet); flex: none; }
+  .clock { color: var(--t-text-faint); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+
+  /* ---- 外壳栅格：左栏导航＋内容体（窄屏收顶部横条） ---- */
+  .home-shell { display: grid; grid-template-columns: 152px minmax(0, 1fr);
+    grid-template-areas: "rail body"; gap: 16px; align-items: start; width: 100%; min-width: 0; }
+  .shell-body { grid-area: body; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+  .tabs { grid-area: rail; display: flex; flex-direction: column; gap: 2px;
+    position: sticky; top: 12px; background: transparent; border: 0; padding: 2px 0 10px; }
+  .tab { display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0;
+    border: 0; background: transparent; border-radius: var(--r-sm);
+    padding: 8px 10px; font: inherit; font-size: 13px; font-weight: 500;
+    color: var(--t-text-soft); text-align: left; cursor: pointer; white-space: nowrap;
+    transition: background .15s ease, color .15s ease; }
+  .tab:hover { background: var(--t-surface-soft); color: var(--t-text); }
+  .tab.on { background: var(--t-accent-quiet); color: var(--t-accent); font-weight: 600;
+    box-shadow: inset 2px 0 0 var(--t-accent); }
+  #tip { margin: 0; font-size: 12px; color: var(--t-risk); min-height: 0; }
+  #tip:empty { display: none; }
+  .layout { display: block; max-width: none; margin: 0; padding: 0; }
+  .main { min-width: 0; }
+  #stage { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+  /* ---- 模块卡：一卡一模块，head 即 panelHead ---- */
+  .card {
+    background: var(--t-surface); border: 1px solid var(--t-line); border-radius: var(--r-lg);
+    padding: 16px; box-shadow: var(--t-shadow); min-width: 0;
+    animation: card-in .2s ease;
+  }
+  @keyframes card-in { from { opacity: .58; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  .card > .row.between:first-child {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: var(--t-surface-soft); border: 1px solid var(--t-line);
+    border-radius: 10px; padding: 9px 12px; margin: -2px 0 12px;
+  }
+  .card > .row.between:first-child .label {
+    font-size: 14px; font-weight: 650; letter-spacing: -.01em; color: var(--t-text);
+  }
+  .label { color: var(--t-text-faint); font-size: 11px; font-weight: 600; letter-spacing: .08em; }
+  .sub { color: var(--t-text-faint); font-size: 11.5px; line-height: 1.55; overflow-wrap: anywhere; }
+  .value { font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-width: 0; }
+  .row.between { justify-content: space-between; }
+
+  /* ---- 列表行（master 流）：pick＝可点条目 ---- */
+  .pick { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+    padding: 9px 10px; border: 1px solid var(--t-line); border-radius: 10px;
+    background: var(--t-surface); color: var(--t-text); font: inherit; font-size: 12.5px;
+    cursor: pointer; margin-bottom: 6px;
+    transition: border-color .15s ease, background .15s ease, box-shadow .15s ease; }
+  .pick:last-child { margin-bottom: 0; border-bottom: 1px solid var(--t-line); }
+  .pick:hover { border-color: var(--t-line-firm); background: var(--t-surface-soft); box-shadow: var(--t-shadow); }
+  .pick .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
+  .pick .v { color: var(--t-text-faint); font-size: 11px; white-space: nowrap; flex: 0 0 auto;
+    font-variant-numeric: tabular-nums; }
+  .pick .g { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 7px;
+    background: var(--t-accent-quiet); color: var(--t-accent); font-size: 10.5px; font-weight: 600; flex: none; }
+
+  /* ---- 状态格（stat） ---- */
+  .status-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .status-item { border: 1px solid var(--t-line); border-radius: 10px; padding: 10px 12px;
+    background: var(--t-surface-soft); min-width: 0; }
+  .status-item .label { font-size: 11px; }
+  .status-item .value { margin-top: 3px; font-size: 16px; }
+  .status-item .sub { margin-top: 2px; font-size: 10.5px; }
+
+  /* ----  pill / 输出 / 响应式 ---- */
+  .pill { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px;
+    font-size: 11px; font-weight: 600; background: var(--t-accent-quiet); color: var(--t-accent); }
+  @media (max-width: 860px) {
+    .wrap { max-width: 560px; }
+    .home-shell { grid-template-columns: minmax(0, 1fr); grid-template-areas: "rail" "body"; gap: 10px; }
+    .tabs { position: sticky; top: 0; z-index: 12; flex-direction: row; gap: 2px;
+      background: var(--t-canvas); border-bottom: 1px solid var(--t-line);
+      padding: 0; overflow-x: auto; }
+    .tab { width: auto; padding: 11px 10px 10px; border-radius: 0; }
+    .tab.on { background: transparent; box-shadow: inset 0 -2px 0 var(--t-accent); }
+    .status-grid { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }  /* ---- 公司·企业文化（2026-12-06 用户口径；2026-12-07 令牌化） ---- */
+  .culture-slogans { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+  .culture-slogan { border: 1px solid var(--t-line); border-radius: 10px; padding: 9px 12px; background: var(--t-surface-soft); min-width: 0; }
+  .culture-slogan .k { font-size: 11px; color: var(--t-text-faint); }
+  .culture-slogan .v { font-size: 14px; color: var(--t-text); margin-top: 3px; font-weight: 600; overflow-wrap: anywhere; }
+  .culture-slogan.hero .v { color: var(--t-accent); font-size: 16px; }
+  .culture-pillars { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+  .culture-pillar { border: 1px solid var(--t-line); border-radius: 10px; padding: 8px 10px; background: var(--t-surface-soft); min-width: 0; }
+  .culture-pillar .n { font-size: 13px; color: var(--t-text); font-weight: 650; }
+  .culture-pillar .d { font-size: 11.5px; color: var(--t-text-faint); margin-top: 3px; }
+  .culture-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .culture-chips span { border: 1px solid var(--t-line); padding: 3px 10px; font-size: 12px; color: var(--t-text); border-radius: 999px; }
+  .culture-creed { border: 1px solid var(--t-line); border-left: 3px solid var(--t-accent); border-radius: 10px; padding: 10px 12px; background: var(--t-surface-soft); font-size: 12.5px; line-height: 1.7; color: var(--t-text); margin-top: 8px; overflow-wrap: anywhere; }
+  .culture-row { display: flex; justify-content: space-between; gap: 10px; margin-top: 7px; }
+  .culture-row .n { font-size: 12.5px; color: var(--t-text); flex: 0 0 auto; }
+  .culture-row .d { font-size: 11.5px; color: var(--t-text-faint); text-align: right; min-width: 0; }
+
+  /* ---- 确认对话框（抄陪伴小屋 confirmation-dialog：mark＋copy＋sticky actions，danger intent） ---- */
+  .confirm-dialog { width: min(460px, calc(100vw - 32px)); max-height: min(80dvh, 520px); margin: auto;
+    padding: 0; overflow: auto; color: var(--t-text); background: var(--t-surface);
+    border: 1px solid var(--t-line-firm); border-radius: var(--r-lg); box-shadow: var(--t-shadow-lift); }
+  .confirm-dialog::backdrop { background: var(--t-scrim); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+  .confirm-copy { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 12px; align-items: start; padding: 16px; }
+  .confirm-mark { width: 38px; height: 38px; display: grid; place-items: center;
+    color: var(--t-risk); background: var(--t-risk-quiet); border-radius: var(--r-sm); }
+  .confirm-mark svg { width: 20px; height: 20px; }
+  .confirm-copy h2 { margin: 1px 0 6px; font-size: 15px; line-height: 1.45; letter-spacing: -.01em; }
+  .confirm-copy p { margin: 0; color: var(--t-text-soft); font-size: 13px; line-height: 1.8; overflow-wrap: anywhere; }
+  .confirm-input { width: 100%; margin-top: 10px; font: inherit; font-size: 13px; padding: 8px 10px;
+    border: 1px solid var(--t-line); border-radius: 10px; background: var(--t-surface); color: var(--t-text); }
+  .confirm-input:focus { outline: 2px solid var(--t-accent-ring); border-color: var(--t-accent); }
+  .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px;
+    border-top: 1px solid var(--t-line); background: var(--t-surface-soft); border-radius: 0 0 var(--r-lg) var(--r-lg); }
+  .confirm-actions button { font: inherit; font-size: 12.5px; padding: 7px 14px; border-radius: 10px; cursor: pointer; }
+  .confirm-actions .ghost { background: transparent; border: 1px solid var(--t-line-firm); color: var(--t-text-soft); }
+  .confirm-actions .ghost:hover { border-color: var(--t-accent); color: var(--t-text); }
+  .confirm-actions .accept-danger { background: var(--t-risk); border: 1px solid var(--t-risk); color: #fff; }
+  .confirm-actions .accept-danger:hover { filter: brightness(.94); }</style>
+
+</head>
+<body>
+<div class="wrap app">
+  <header>
+    <div style="display:flex;align-items:center">
+      <div class="brand" role="button" tabindex="0"><span class="dot"></span><span class="brand-name">智慧幻方科技集团</span></div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <div class="clock" id="clock">--</div>
+    </div>
+  </header>
+  <div id="homeShell" class="home-shell">
+  <nav class="tabs" id="module-nav" aria-label="模块导航"></nav>
+  <div class="shell-body">
+  <div class="sub" id="tip" style="color:var(--pink2)" role="status" aria-live="polite"></div>
+  <div class="layout"><main class="main">
+  <div id="stage"></div>
+</main>
+</div>
+  </div>
+  </div>
+</div>
+
+<!-- 确认对话框（抄陪伴小屋 confirmation-dialog：mark＋copy＋sticky actions，danger intent） -->
+<dialog class="confirm-dialog" id="confirmDialog" aria-labelledby="confirmTitle">
+  <div class="confirm-copy">
+    <span class="confirm-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+    </span>
+    <div>
+      <h2 id="confirmTitle">确认操作</h2>
+      <p id="confirmBody"></p>
+      <div id="confirmInputWrap" hidden><input class="confirm-input" id="confirmInput" type="text" /></div>
+    </div>
+  </div>
+  <div class="confirm-actions">
+    <button class="ghost" id="confirmCancel" type="button">取消</button>
+    <button class="accept-danger" id="confirmAccept" type="button">确认</button>
+  </div>
+</dialog>
+
+<script>
+(function () {
+  var bridge = null, DATA = null, REP = null, LOG = [];
+  var nav = [{ s: "home", c: {}, t: "大堂" }], cur = 0;
+
+  function resolve() {
+    if (bridge) return bridge;
+    var c = [];
+    try { c.push(window.AstrBotPluginView, window.AstrBotPluginPage); } catch (e) {}
+    try { c.push(window.parent.AstrBotPluginView, window.parent.AstrBotPluginPage); } catch (e) {}
+    bridge = c.find(function (b) { return b && typeof b.apiGet === "function"; }) || null;
+    return bridge;
+  }
+  function wait(fn, n) {
+    n = (n == null) ? 60 : n;
+    if (resolve()) { fn(); return; }
+    if (n > 0) setTimeout(function () { wait(fn, n - 1); }, 120);
+  }
+  function unwrap(r) { var v = r; if (v && typeof v === "object" && "data" in v) v = v.data; return v; }
+  async function get(p) { var b = resolve(); try { return b ? unwrap(await b.apiGet(p)) : null; } catch (e) { return null; } }
+  async function act(params) {
+    var b = resolve();
+    var qs = Object.keys(params).map(function (k) { return k + "=" + encodeURIComponent(params[k]); }).join("&");
+    if (b && typeof b.apiPost === "function") {
+      try {
+        var r = unwrap(await b.apiPost("company", params)) || {};
+        if (r && (r.ok !== undefined || r.msg)) return r;
+        if (r && r.data) return r.data;
+      } catch (e) {}
+    }
+    return await get("company?" + qs);
+  }
+  function el(id) { return document.getElementById(id); }
+  function money(n) {
+    var v = Number(n || 0);
+    if (!isFinite(v)) return "—";
+    if (Math.abs(v) >= 10000) return (v / 10000).toFixed(2) + "亿";
+    return (Math.round(v * 10) / 10) + "万";
+  }
+  function n1(v) { return Number(v || 0).toFixed(1); }
+  function clear(x) { while (x.firstChild) x.removeChild(x.firstChild); }
+  function h(tag, cls, txt) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (txt != null) n.textContent = txt;
+    return n;
+  }
+  function tip(msg, bad) {
+    var n = el("tip");
+    n.textContent = msg || "";
+    n.style.color = bad ? "var(--pink2)" : "var(--muted)";
+  }
+  function S() { var m = {}; ((DATA && DATA.sections) || []).forEach(function (x) { m[x.id] = x; }); return m; }
+  function I(id) { var s = S()[id]; return (s && s.items) || []; }
+
+  var moduleTabs = [["home","总览"],["culture","公司"],["docs","批红"],["strategy","决策"],["depts","部门"],["staff","人员"],["recruit","招聘"],["report","报表"]].map(function(x){return {s:x[0],t:x[1]};});
+  var activeModule = "home";
+  function paintHead() {
+    var top = el("module-nav"); clear(top);
+    moduleTabs.forEach(function (item) {
+      var b = h("button", "tab" + (activeModule === item.s ? " on" : ""), item.t);
+      b.type = "button"; b.addEventListener("click", function () {
+        activeModule = item.s; nav = [{s:item.s,c:{},t:item.t}]; cur = 0; render();
+      }); top.appendChild(b);
+    });
+  }
+  function push(s, c, t) { nav = nav.slice(0, cur + 1); nav.push({ s: s, c: c || {}, t: t || "" }); cur = nav.length - 1; }
+  function back() { if (cur > 0) { cur -= 1; render(); } }
+  function home() { cur = 0; nav = nav.slice(0, 1); render(); }
+
+  function card(title, right) {
+    var sec = h("section", "card");
+    title = title || "";
+    if (!title) return sec;
+    var row = h("div", "row between");
+    row.appendChild(h("div", "label", title));
+    if (right) row.appendChild(h("div", "sub", right));
+    sec.appendChild(row);
+    return sec;
+  }
+  function kv(sec, label, value) {
+    var r = h("div", "row between");
+    r.appendChild(h("div", "sub", label));
+    r.appendChild(h("div", "value", value));
+    sec.appendChild(r);
+    return r;
+  }
+  function pick(title, sub, o) {
+    o = o || {};
+    var b = h("button", "pick");
+    b.type = "button";
+    b.title = title || "";
+    if (o.icon) b.appendChild(h("span", "g", o.icon));
+    if (o.showTitle !== false && !o.icon) {
+      b.appendChild(h("span", "t", title || ""));
+    }
+    b.appendChild(h("span", "v", sub || ""));
+    b.addEventListener("click", o.onClick || function () {});
+    return b;
+  }
+  function stat(sec, label, value, sub) {
+    var grid = sec.querySelector(".status-grid");
+    if (!grid) { grid = h("div", "status-grid"); sec.appendChild(grid); }
+    var it = h("div", "status-item");
+    it.appendChild(h("div", "label", label));
+    it.appendChild(h("div", "value", value));
+    if (sub) it.appendChild(h("div", "sub", sub));
+    grid.appendChild(it);
+    return it;
+  }
+  function foot(sec, note, actions) {
+    var r = h("div", "row between");
+    r.style.marginTop = "12px";
+    r.appendChild(h("div", "sub", note || ""));
+    var box = h("div");
+    (actions || []).forEach(function (a) {
+      var b = h("button", "tab", a.text);
+      b.type = "button";
+      b.addEventListener("click", a.onClick || function () {});
+      box.appendChild(b);
+    });
+    r.appendChild(box);
+    sec.appendChild(r);
+  }
+  function done(r) {
+    var ok = r && (r.ok || (r.data && r.data.ok));
+    tip((r && (r.msg || (r.data && r.data.msg))) || (ok ? "办好了" : "没办成"), !ok);
+  }
+
+  /* 确认对话框（抄陪伴小屋 confirmation-dialog）：原生 <dialog>＋主题遮罩；
+     环境不支持 showModal 时回退 window.confirm/prompt，行为不变；
+     opts.input 时变为带输入框的确认（驳回理由），取消返回 null。 */
+  function openConfirmDialog(title, body, acceptLabel, opts) {
+    opts = opts || {};
+    var dlg = el("confirmDialog");
+    if (!dlg || typeof dlg.showModal !== "function") {
+      if (opts.input) return Promise.resolve(window.prompt(title + "\n" + (body || ""), opts.value || ""));
+      return Promise.resolve(window.confirm(title + "\n" + (body || "")));
+    }
+    el("confirmTitle").textContent = title;
+    el("confirmBody").textContent = body || "";
+    el("confirmAccept").textContent = acceptLabel || "确认";
+    var wrap = el("confirmInputWrap"), input = el("confirmInput");
+    if (opts.input) { input.value = opts.value == null ? "" : opts.value; input.placeholder = opts.placeholder || ""; wrap.hidden = false; }
+    else { wrap.hidden = true; input.value = ""; }
+    return new Promise(function (resolve) {
+      var cancel = el("confirmCancel"), accept = el("confirmAccept");
+      var done = function (value) {
+        accept.removeEventListener("click", onAccept);
+        cancel.removeEventListener("click", onCancel);
+        dlg.removeEventListener("close", onClose);
+        if (dlg.open) dlg.close();
+        resolve(value);
+      };
+      var onAccept = function () { done(opts.input ? input.value : true); };
+      var onCancel = function () { done(opts.input ? null : false); };
+      var onClose = function () { if (dlg.returnValue !== "accept") done(opts.input ? null : false); };
+      accept.addEventListener("click", onAccept);
+      cancel.addEventListener("click", onCancel);
+      dlg.addEventListener("close", onClose, { once: true });
+      dlg.showModal();
+    });
+  }
+
+  var V = {};
+
+  /* 企业文化兜底常量（2026-12-06 用户口径）：
+     插件没重启、API 还没有 culture 段时用这份；正常走 company.py CULTURE → nexus。 */
+  var CULTURE_FALLBACK = {
+    brand: "智慧幻方，智慧无量",
+    manifesto: "让世界充满 AI，让 AI 改变世界",
+    spirit: "以智慧探索未知，以创新突破边界，以科技创造未来",
+    mission: "让世界充满 AI",
+    vision: "让 AI 改变世界",
+    internal_spirit: "不崇拜工具，不迷信模型，不设限于技术",
+    pillars: [
+      { name: "智慧无量", note: "让智慧像算力一样流动，规模没有上限" },
+      { name: "创新无界", note: "不给技术设边界，跨行业去边界" },
+      { name: "技术至上", note: "尊重代码与数据，用第一性原理解决问题" },
+      { name: "开放协作", note: "模型、数据、生态，越用越开放" },
+      { name: "追求卓越", note: "每天好百分之一，复利成壁垒" },
+      { name: "科技向善", note: "AI 的方向，服务于人的福祉" }
+    ],
+    values: [
+      { name: "求真", note: "算力和模型都可以迭代，事实不能" },
+      { name: "探索", note: "未知是集团的日常业务" },
+      { name: "创造", note: "不只用 AI，还要造 AI" },
+      { name: "协作", note: "人与智能体、部门与生态，开放共建" },
+      { name: "责任", note: "科技向善，每行代码都要对人负责" }
+    ],
+    ai_org: [
+      { name: "研发 AI 协作", note: "AI 进入研发全流程：编码、测试、评测、上线" },
+      { name: "管理 AI 辅助决策", note: "经营决策有 AI 的数据与推演支撑" },
+      { name: "员工 AI 工作伙伴", note: "每个员工都有自己的 AI 工作伙伴" },
+      { name: "统一智慧体协作网络", note: "全集团智能体在统一网络上协作，智慧流动" }
+    ],
+    president: {
+      name: "沈心沫", title: "智慧幻方科技集团 总裁",
+      creed: "我是沈心沫，智慧幻方科技集团总裁。我信「智慧幻方，智慧无量」；以智慧探索未知，以创新突破边界，以科技创造未来。我的六大支柱：智慧无量、创新无界、技术至上、开放协作、追求卓越、科技向善；价值观：求真、探索、创造、协作、责任。内部精神：不崇拜工具，不迷信模型，不设限于技术。我把 AI 融入组织——研发 AI 协作、管理 AI 辅助决策、员工 AI 工作伙伴、统一智慧体协作网络。我的使命：让世界充满 AI；我的愿景：让 AI 改变世界。"
+    }
+  };
+
+  function cultureData() {
+    var rows = I("culture") || [];
+    if (!rows.length) return CULTURE_FALLBACK;
+    var cu = { brand: "", manifesto: "", spirit: "", mission: "", vision: "",
+               internal_spirit: "", pillars: [], values: [], ai_org: [], president: null };
+    rows.forEach(function (r) {
+      var k = r.culture_key || "";
+      if (k === "brand") cu.brand = r.note;
+      else if (k === "manifesto") cu.manifesto = r.note;
+      else if (k === "spirit") cu.spirit = r.note;
+      else if (k === "mission") cu.mission = r.note;
+      else if (k === "vision") cu.vision = r.note;
+      else if (k === "internal_spirit") cu.internal_spirit = r.note;
+      else if (k === "pillar") cu.pillars.push({ name: r.name, note: r.note });
+      else if (k === "value") cu.values.push({ name: r.name, note: r.note });
+      else if (k === "ai_org") cu.ai_org.push({ name: r.name, note: r.note });
+      else if (k === "president") cu.president = r.president || { name: "", creed: r.note };
+    });
+    if (!cu.brand && !cu.pillars.length) return CULTURE_FALLBACK;
+    return cu;
+  }
+
+  V.culture = function (wrap) {
+    var cu = cultureData();
+    var c1 = card("三级口号", "品牌 · 宣言 · 精神");
+    var sg = h("div", "culture-slogans");
+    [["品牌口号", cu.brand, true], ["全球宣言", cu.manifesto, false], ["集团精神", cu.spirit, false]]
+      .forEach(function (p) {
+        var d = h("div", "culture-slogan" + (p[2] ? " hero" : ""));
+        d.appendChild(h("div", "k", p[0]));
+        d.appendChild(h("div", "v", p[1] || "—"));
+        sg.appendChild(d);
+      });
+    c1.appendChild(sg);
+    wrap.appendChild(c1);
+
+    var c2 = card("使命 · 愿景 · 价值观");
+    kv(c2, "使命", cu.mission || "—");
+    kv(c2, "愿景", cu.vision || "—");
+    var chips = h("div", "culture-chips");
+    (cu.values || []).forEach(function (v) { chips.appendChild(h("span", "", v.name)); });
+    c2.appendChild(chips);
+    (cu.values || []).forEach(function (v) {
+      var r = h("div", "culture-row");
+      r.appendChild(h("div", "n", v.name));
+      r.appendChild(h("div", "d", v.note || ""));
+      c2.appendChild(r);
+    });
+    wrap.appendChild(c2);
+
+    var c3 = card("六大支柱");
+    var pg = h("div", "culture-pillars");
+    (cu.pillars || []).forEach(function (p) {
+      var d = h("div", "culture-pillar");
+      d.appendChild(h("div", "n", p.name));
+      d.appendChild(h("div", "d", p.note || ""));
+      pg.appendChild(d);
+    });
+    c3.appendChild(pg);
+    wrap.appendChild(c3);
+
+    var c4 = card("内部精神");
+    c4.appendChild(h("div", "culture-creed", cu.internal_spirit || "—"));
+    wrap.appendChild(c4);
+
+    var c5 = card("AI 融入组织");
+    (cu.ai_org || []).forEach(function (a) {
+      var r = h("div", "culture-row");
+      r.appendChild(h("div", "n", a.name));
+      r.appendChild(h("div", "d", a.note || ""));
+      c5.appendChild(r);
+    });
+    wrap.appendChild(c5);
+
+    var pr = cu.president || {};
+    var c6 = card("总裁认知", (pr.name || "她") + (pr.title ? " · " + pr.title : ""));
+    c6.appendChild(h("div", "sub", "这套文化，embodied 在她身上："));
+    c6.appendChild(h("div", "culture-creed", pr.creed || "—"));
+    wrap.appendChild(c6);
+  };
+
+  function searchable(c, items, placeholder, build) {
+    var list = h("div");
+    (items || []).forEach(function (item) { list.appendChild(build(item)); });
+    var empty = h("div", "sub", (items || []).length ? "没有匹配的项目" : "暂无数据"); empty.hidden = (items || []).length > 0; list.appendChild(empty);
+    c.appendChild(list);
+  }
+
+  V.home = function (wrap) {
+    var r = REP || {}, docs = I("docs"), st = I("strategy").filter(function (x) { return x.current; })[0];
+    var q = I("quant");
+    var c = card("经营总览", r.built_at || "");
+    c.querySelector(".row").parentNode.insertBefore(h("div", "sub",
+      (docs.length ? "今天有 " + docs.length + " 份文件等你批红" : "今天没有待批的文件") +
+      "；" + (st ? "会上定的是「" + st.name + "」" : "还没开会定方向") + "。"), c.querySelector(".row").nextSibling);
+    stat(c, "月度营收", money(r.revenue_total), "净利 " + money(r.net_profit));
+    stat(c, "账面现金", money(r.cash), "在岗 " + (r.onboard != null ? r.onboard : "—") + " 人 · 编制 " + (r.headcount != null ? r.headcount : "—"));
+    stat(c, "幻方规模", q.length ? (Math.round(q[0].price) + " 亿") : "—",
+         q.length > 1 ? ("今日 " + Math.round(q[1].price) + " 万") : "");
+    wrap.appendChild(c);
+
+    var c2 = card("今天");
+    c2.appendChild(pick("批红", docs.length ? docs.length + " 份" : "清爽", {
+      icon: "朱", onClick: function () { push("docs", {}, "批红"); render(); } }));
+    c2.appendChild(pick("开会", st ? st.name : "还没定", {
+      icon: "会", onClick: function () { push("strategy", {}, "开会"); render(); } }));
+    wrap.appendChild(c2);
+
+    var c3 = card("集团与钱");
+    c3.appendChild(pick("进楼", "十四个部门", { icon: "楼", onClick: function () { push("depts", {}, "进楼"); render(); } }));
+    c3.appendChild(pick("名册", (I("staff").length || 0) + " 人可动", { icon: "册", onClick: function () { push("staff", {}, "名册"); render(); } }));
+    c3.appendChild(pick("招聘", (I("recruit").length || 0) + " 个岗", { icon: "招", onClick: function () { push("recruit", {}, "招聘"); render(); } }));
+    c3.appendChild(pick("幻方", "规模与策略", { icon: "量", onClick: function () { push("quant", {}, "幻方"); render(); } }));
+    c3.appendChild(pick("公司", "文化与认知", { icon: "文", onClick: function () {
+      activeModule = "culture"; nav = [{ s: "culture", c: {}, t: "公司" }]; cur = 0; render(); } }));
+    c3.appendChild(pick("报表", "营收与成本", { icon: "账", onClick: function () { push("report", {}, "报表"); render(); } }));
+    c3.appendChild(pick("奖降", "发奖金 / 降本增效", { icon: "赏", onClick: function () { push("policy", {}, "奖降"); render(); } }));
+    wrap.appendChild(c3);
+
+    var c4 = card("留痕");
+    c4.appendChild(pick("记录", LOG.length ? "有 " + LOG.length + " 条" : "还没有", {
+      icon: "记", onClick: function () { push("timeline", {}, "记录"); render(); } }));
+    wrap.appendChild(c4);
+    foot(c4, "", []);
+  };
+
+  V.docs = function (wrap) {
+    var docs = I("docs");
+    var c = card("批红", docs.length + " 份");
+    if (!docs.length) c.appendChild(h("div", "sub", "今天没有待批的文件。"));
+    docs.forEach(function (d) {
+      var parts = String(d.note || "").split("｜");
+      c.appendChild(pick(d.name, parts[0] || "", {
+        onClick: function () { push("doc", { d: d }, "批红"); render(); } }));
+    });
+    foot(c, "合计 " + money(docs.reduce(function (a, b) { return a + Number(b.price || 0); }, 0)), []);;
+    wrap.appendChild(c);
+  };
+
+  V.doc = function (wrap, ctx) {
+    var d = ctx.d || {}, parts = String(d.note || "").split("｜");
+    var c = card(d.name, parts[0] || "");
+    c.appendChild(h("div", "sub", "建议：" + (parts[1] || "—") + (d.risk ? "　风险：" + d.risk : "")));
+    c.appendChild(pick("签了", d.unit === "万" ? ("占款 " + money(d.price)) : "不占钱", {
+      onClick: async function () { done(await act({ action: "approve", target: d.doc_id })); await reload(); back(); } }));
+    c.appendChild(pick("驳回", "留一句理由", {
+      onClick: async function () {
+        var why = await openConfirmDialog("驳回「" + (d.name || "") + "」？", "留一句理由，可留空。", "驳回", { input: true, placeholder: "驳的理由" });
+        if (why === null) return;
+        done(await act({ action: "reject", target: d.doc_id, note: why })); await reload(); back();
+      } }));
+    foot(c, "编号 " + (d.doc_id || "—"), []);;
+    wrap.appendChild(c);
+  };
+
+  V.strategy = function (wrap) {
+    var cu = I("strategy").filter(function (x) { return x.current; })[0];
+    var c = card("开会", cu ? cu.name : "还没定");
+    c.appendChild(h("div", "sub", cu ? (cu.note || "").split("｜")[0] : "定下来，文件和招聘会跟着走。"));
+    I("strategy").forEach(function (s) {
+      var parts = String(s.note || "").split("｜");
+      c.appendChild(pick(s.name, s.current ? "当前" : (parts[0] || ""), {
+        onClick: async function () { done(await act({ action: "direction", target: s.name })); await reload(); render(); } }));
+    });
+    wrap.appendChild(c);
+  };
+
+  V.quant = function (wrap) {
+    var q = I("quant"), tot = q.slice(0, 4), rows = q.slice(4);
+    var c = card("幻方量化", "老本行");
+    tot.forEach(function (x) {
+      stat(c, x.name, x.unit === "%" ? (n1(x.price) + "%") : money(x.price),
+           String(x.note || "").split("·")[0]);
+    });
+    var g = h("div", "row between");
+    g.style.marginTop = "14px";
+    g.appendChild(h("div", "label", "策略线"));
+    g.appendChild(h("div", "sub", rows.length + " 条"));
+    c.appendChild(g);
+    rows.forEach(function (s) {
+      var parts = String(s.note || "").split("｜");
+      var r = h("div", "row between");
+      var l = h("div");
+      l.appendChild(h("div", "sub", s.name));
+      l.appendChild(h("div", "value", n1(s.price) + "%"));
+      r.appendChild(l);
+      r.appendChild(h("div", "sub", parts[0] || ""));
+      c.appendChild(r);
+    });
+    foot(c, "净值已扣费，日结。", []);;
+    wrap.appendChild(c);
+  };
+
+  V.depts = function (wrap) {
+    var c = card("进楼", I("departments").length + " 个部门");
+    I("departments").forEach(function (it) {
+      c.appendChild(pick(it.name, (it.head || "") + " · " + money(it.price), {
+        onClick: function () { push("dept", { id: it.dept_id, name: it.name, it: it }, it.name); render(); } }));
+    });
+    wrap.appendChild(c);
+  };
+
+  V.dept = function (wrap, ctx) {
+    var it = ctx.it || {};
+    var c = card(ctx.name || it.name, it.head || "");
+    if (it.budget) kv(c, "月度预算", money(it.budget));
+    if (it.gross) kv(c, "毛利率", Math.round(Number(it.gross) * 100) + "%");
+    if (it.note) c.appendChild(h("div", "sub", it.note));
+    var teams = it.teams || [];
+    if (teams.length) c.appendChild(h("div", "sub", "下设：" + teams.join("、")));
+    var ppl = I("staff").filter(function (s) { return s.dept_id === ctx.id; });
+    var jobs = I("recruit").filter(function (j) { return j.dept_id === ctx.id; });
+    c.appendChild(pick("名册", ppl.length + " 人可动", {
+      onClick: function () { push("staff", { id: ctx.id, name: ctx.name }, "名册"); render(); } }));
+    if (jobs.length) c.appendChild(pick("招聘", jobs.length + " 个岗", {
+      onClick: function () { push("recruit", { id: ctx.id, name: ctx.name }, "招聘"); render(); } }));
+    wrap.appendChild(c);
+  };
+
+  V.staff = function (wrap, ctx) {
+    var all = I("staff");
+    var meta = all.filter(function (s) { return s.category === "名册"; })[0];
+    var total = meta ? Math.round(Number(meta.price || 0)) : 0;
+    var list = all.filter(function (s) { return s.category === "人员" || s.fireable; });
+    if (ctx && ctx.id) list = list.filter(function (s) { return s.dept_id === ctx.id; });
+    var head = ctx && ctx.name ? ctx.name + " · 名册" : "名册";
+    var right = total ? ("在册 " + total + " 人 · 抽样 " + list.length) : (list.length + " 人");
+    var c = card();
+    searchable(c, list, "搜索姓名、岗位或部门", function (s) {
+      var tail = s.fireable ? ("赔 " + money(s.price))
+        : ((s.level || "") + "·" + (s.perf ? "绩效 " + s.perf : "")).replace(/^\·|\·$/, "");
+      return pick(s.name + (s.post ? "·" + s.post : ""), tail, {
+        onClick: function () { push("person", { id: s.dept_id, name: s.name, s: s }, s.name); render(); } });
+    });
+    foot(c, "人的去留归人力部，这份只作参考。", []);;
+    wrap.appendChild(c);
+  };
+
+  V.person = function (wrap, ctx) {
+    var s = ctx.s || {};
+    var c = card(s.name, (s.dept || ""));
+    c.appendChild(h("div", "sub", (s.note || "") + "　N+1 赔偿 " + money(s.price) + "。"));
+    c.appendChild(h("div", "sub", "人的去留由人力部按绩效办，这里只看不动。"));
+    wrap.appendChild(c);
+  };
+
+  V.recruit = function (wrap, ctx) {
+    var list = I("recruit");
+    if (ctx && ctx.id) list = list.filter(function (j) { return j.dept_id === ctx.id; });
+    var c = card();
+    searchable(c, list, "搜索岗位名称或部门", function (j) {
+      return pick(j.name, (j.salary || "") + " 万/月", {
+        onClick: function () { push("job", { id: j.dept_id, name: j.name, j: j }, j.name); render(); } });
+    });
+    wrap.appendChild(c);
+  };
+
+  V.job = function (wrap, ctx) {
+    var j = ctx.j || {};
+    var c = card(j.name, j.dept || "");
+    c.appendChild(h("div", "sub", j.note || ""));
+    c.appendChild(h("div", "sub", "招聘由人力部按编制和缺口自己补，不用你发 offer。"));
+    wrap.appendChild(c);
+  };
+
+  V.report = function (wrap) {
+    var c = card("经营报表", "月度");
+    I("group").forEach(function (it) { kv(c, it.name + (it.note ? "（" + it.note + "）" : ""), money(it.price) + (it.unit === "%" ? "%" : "")); });
+    wrap.appendChild(c);
+  };
+
+  V.timeline = function (wrap) {
+    var c = card("动作记录", LOG.length + " 条");
+    if (!LOG.length) c.appendChild(h("div", "sub", "今天还没动过谁。"));
+    LOG.forEach(function (line) { c.appendChild(h("div", "sub", line)); });
+    c.appendChild(pick("清空记录", "回到初始名册", {
+      onClick: async function () {
+        if (!await openConfirmDialog("清空所有离职/入职记录？", "回到初始名册，不可恢复。", "清空")) return;
+        done(await act({ action: "reset" })); await reload(); home();
+      } }));
+    wrap.appendChild(c);
+  };
+
+
+  V.policy = function (wrap) {
+    var pol = (DATA && DATA.items && DATA.items.policy) ? DATA.items.policy[0] : null;
+    var cur = pol ? pol.name : "还没定";
+    var c = card("人事政策", cur);
+    c.appendChild(h("div", "sub", "只有两条路，一年定一次：发奖金，还是降本增效。"));
+    c.appendChild(pick("发奖金", "现金 -1200 万", {
+      icon: "赏", onClick: async function () {
+        done(await act({ action: "policy", target: "bonus" })); await reload(); render();
+      } }));
+    c.appendChild(pick("降本增效", "月成本 -460 万", {
+      icon: "省", onClick: async function () {
+        done(await act({ action: "policy", target: "cut" })); await reload(); render();
+      } }));
+    wrap.appendChild(c);
+  };
+
+  function render() {
+    paintHead();
+    var box = el("stage");
+    clear(box);
+    var n = nav[cur];
+    (V[n.s] || V.home)(box, n.c || {});
+  }
+  async function reload() {
+    DATA = await get("data");
+    if (!DATA || !DATA.items) DATA = await get("nexus");
+    var r = await get("company?action=report");
+    REP = (r && (r.report || (r.data && r.data.report))) || null;
+    if (!REP || REP.cash == null || REP.revenue_total == null) {
+      var g = {}, rows = I("group") || [];
+      rows.forEach(function (x) { g[x.name] = x; });
+      function num(name) { var it = g[name]; return it ? Number(it.price || 0) : null; }
+      var staff = g["编制 / 在岗"];
+      var m = staff && /在岗\s*(\d+)\s*人/.exec(staff.note || "");
+      REP = REP || {};
+      if (REP.revenue_total == null) REP.revenue_total = num("月度营收");
+      if (REP.cash == null) REP.cash = num("账面现金");
+      if (REP.net_profit == null) REP.net_profit = num("净利润");
+      if (REP.headcount == null && staff) REP.headcount = Number(staff.price || 0);
+      if (REP.onboard == null && m) REP.onboard = Number(m[1]);
+    }
+    var t = await get("company?action=timeline");
+    LOG = (t && (t.log || (t.data && t.data.log))) || [];
+  }
+  function clock() {
+    var t = el("clock"); if (!t) return;
+    var d = new Date();
+    t.textContent = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+  }
+  clock(); setInterval(clock, 20000);
+  async function boot() { await reload();
+    if (el("sideRevenue")) el("sideRevenue").textContent = String(money(REP && REP.revenue_total));
+    if (el("sideCash")) el("sideCash").textContent = String(money(REP && REP.cash));
+    if (el("sideOnboard")) el("sideOnboard").textContent = String((REP && REP.onboard != null ? REP.onboard : "—") + " 人");
+    if (el("sideDocs")) el("sideDocs").textContent = String(I("docs").length + " 份");
+    render();
+  }
+  wait(boot);
+})();
+</script>
+<script>(function(){const M={"READY":"就绪","LIVE":"运行中","LINKED":"已连接","OK":"正常","INFO":"信息","ERROR":"错误","CORE":"核心","WORLD":"世界","SCHEDULE":"日程","MEMORY":"记忆","MEDIA":"媒体","RUNTIME":"运行时","CONSOLE":"控制台","API":"接口","DEBUG":"调试","CONFIG":"配置","CHAIN":"调用链","LINK":"连接","FILTER":"筛选","EXPORT":"导出","ACCOUNTING":"统计归类","MODEL ROUTER":"模型路由","USAGE":"用量","ITEMS":"项","INPUT":"输入","OUTPUT":"输出","TODAY":"今日","TOTAL":"合计","STATUS":"状态","SETTINGS":"设置","REFRESH":"刷新","SAVE":"保存","DELETE":"删除","CLOSE":"关闭","SEARCH":"搜索","EMOTION STATE":"情绪状态","HEARTFLOW":"情绪状态机","EVENT":"事件","CAUSE":"原因","ACCUMULATION":"情绪积累","DECAY":"衰减","PERSISTENCE":"持续","PRIMARY":"主情绪","SECONDARY":"次情绪","INTENSITY":"强度","TARGET":"目标","DESIRE":"欲求","RELATIONSHIP MODIFIER":"关系修正","PHYSIOLOGY SNAPSHOT":"生理状态","EXPRESSION":"表达状态","TONE":"语气","WARMTH":"亲和度","DIRECTNESS":"直接度","SARCASM":"讽刺度","BEHAVIOR":"行为倾向","PROVIDER":"供应商"};
+function tr(s){Object.keys(M).sort((a,b)=>b.length-a.length).forEach(k=>{s=s.split(k).join(M[k])});return s}
+function walk(root){
+ if(!root)return;
+ if(root.nodeType===3){const p=root.parentElement;if(p&&!/^(SCRIPT|STYLE|CODE|PRE|TEXTAREA)$/.test(p.tagName)){const v=tr(root.nodeValue);if(v!==root.nodeValue)root.nodeValue=v}return}
+ if(root.nodeType!==1&&root!==document.body)return;
+ if(root.nodeType===1&&/^(SCRIPT|STYLE|CODE|PRE|TEXTAREA)$/.test(root.tagName))return;
+ if(root.nodeType===1){["placeholder","title","aria-label"].forEach(k=>{if(root.hasAttribute(k)){const v=root.getAttribute(k),n=tr(v);if(n!==v)root.setAttribute(k,n)}})}
+ const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode())){const p=n.parentElement;if(p&&!/^(SCRIPT|STYLE|CODE|PRE|TEXTAREA)$/.test(p.tagName)){const v=tr(n.nodeValue);if(v!==n.nodeValue)n.nodeValue=v}}
+ if(root.querySelectorAll)root.querySelectorAll("[placeholder],[title],[aria-label]").forEach(e=>["placeholder","title","aria-label"].forEach(k=>{if(e.hasAttribute(k)){const v=e.getAttribute(k),n=tr(v);if(n!==v)e.setAttribute(k,n)}}))
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",()=>walk(document.body),{once:true});else walk(document.body);
+new MutationObserver(records=>records.forEach(r=>{if(r.type==="characterData")walk(r.target);else r.addedNodes.forEach(walk)})).observe(document.documentElement,{subtree:true,childList:true,characterData:true});
+})();</script><script id="amo-clock">
+(function(){
+  var clock = document.getElementById("clock");
+  if (!clock) return;
+  function p(n){ return String(n).padStart(2, "0"); }
+  function tick(){
+    var d = new Date();
+    var w = ["星期日","星期一","星期二","星期三","星期四","星期五","星期六"];
+    clock.textContent = d.getFullYear() + "-" + p(d.getMonth()+1) + "-" + p(d.getDate())
+      + " " + w[d.getDay()] + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+  tick();
+  setInterval(tick, 20000);
+})();
+</script>
+</body>
+</html>

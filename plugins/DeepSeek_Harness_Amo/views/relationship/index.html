@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b09"><title>智慧幻方：关系</title>
+<style id="terminal-copy">
+  /* ============================================================
+     智慧幻方：关系 — 陪伴插件视觉语言（2026-12-07 改造）
+     与终端面板、金融经营台同一套 --t-* token（亮/暗）；模块页按陪伴
+     page-* 的信息架构：一卡一模块、head 即 panelHead、列表即 master 流；
+     换页/换卡带入场动效，reduced-motion 下退化为瞬时终态。
+     ============================================================ */
+  :root {
+    color-scheme: light;
+    --t-canvas: #f6f5f9;
+    --t-surface: #ffffff;
+    --t-surface-soft: #f7f6fa;
+    --t-surface-sunken: #f1eff6;
+    --t-line: #e9e7f0;
+    --t-line-firm: #d9d6e3;
+    --t-text: #221e30;
+    --t-text-soft: #575164;
+    --t-text-faint: #8d8799;
+    --t-accent: #d5478f;
+    --t-accent-hover: #e0619e;
+    --t-accent-quiet: rgba(213, 71, 143, .08);
+    --t-accent-ring: rgba(213, 71, 143, .18);
+    --t-risk: #e5484d;
+    --t-risk-quiet: rgba(229, 72, 77, .08);
+    --t-ok: #17966b;
+    --t-ok-quiet: rgba(23, 150, 107, .10);
+    --t-warn: #a16207;
+    --t-shadow: 0 1px 2px rgba(28, 24, 44, .05);
+    --t-shadow-lift: 0 1px 2px rgba(28, 24, 44, .04), 0 4px 14px rgba(28, 24, 44, .06);
+    --t-scrim: rgba(24, 20, 36, .40);
+    --r-sm: 8px; --r-md: 12px; --r-lg: 16px;
+    /* 旧变量别名：首段样式与 JS 内联引用继续走它们 */
+    --bg1: var(--t-canvas); --bg2: var(--t-canvas);
+    --card: var(--t-surface); --line: var(--t-line);
+    --text: var(--t-text); --muted: var(--t-text-faint);
+    --pink: var(--t-accent); --pink2: var(--t-risk);
+    --ok: var(--t-ok); --hover: var(--t-surface-soft);
+    --track: rgba(34, 30, 48, .07);
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --t-canvas: #15141a; --t-surface: #1e1d25; --t-surface-soft: #262430; --t-surface-sunken: #2a2834;
+    --t-line: #2e2c38; --t-line-firm: #3d3a4a;
+    --t-text: #eceaf3; --t-text-soft: #b3adc0; --t-text-faint: #8b8598;
+    --t-accent: #ee6fae; --t-accent-hover: #f28cc0;
+    --t-accent-quiet: rgba(238, 111, 174, .12); --t-accent-ring: rgba(238, 111, 174, .26);
+    --t-risk: #f0656a; --t-risk-quiet: rgba(240, 101, 106, .12);
+    --t-ok: #35c08b; --t-ok-quiet: rgba(53, 192, 139, .12);
+    --t-warn: #d9a441;
+    --t-shadow: 0 1px 2px rgba(0, 0, 0, .35);
+    --t-shadow-lift: 0 1px 2px rgba(0, 0, 0, .30), 0 6px 18px rgba(0, 0, 0, .32);
+    --t-scrim: rgba(0, 0, 0, .55);
+    --track: rgba(236, 234, 243, .09);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --t-canvas: #15141a; --t-surface: #1e1d25; --t-surface-soft: #262430; --t-surface-sunken: #2a2834;
+      --t-line: #2e2c38; --t-line-firm: #3d3a4a;
+      --t-text: #eceaf3; --t-text-soft: #b3adc0; --t-text-faint: #8b8598;
+      --t-accent: #ee6fae; --t-accent-hover: #f28cc0;
+      --t-accent-quiet: rgba(238, 111, 174, .12); --t-accent-ring: rgba(238, 111, 174, .26);
+      --t-risk: #f0656a; --t-risk-quiet: rgba(240, 101, 106, .12);
+      --t-ok: #35c08b; --t-ok-quiet: rgba(53, 192, 139, .12);
+      --t-warn: #d9a441;
+      --t-shadow: 0 1px 2px rgba(0, 0, 0, .35);
+      --t-shadow-lift: 0 1px 2px rgba(0, 0, 0, .30), 0 6px 18px rgba(0, 0, 0, .32);
+      --t-scrim: rgba(0, 0, 0, .55);
+      --track: rgba(236, 234, 243, .09);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; width: 100%; max-width: 100%; overflow-x: hidden; }
+  body {
+    background: var(--t-canvas); color: var(--t-text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+    padding: max(16px, env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+  }
+  ::selection { background: var(--t-accent-quiet); }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: var(--t-line-firm); border-radius: 99px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+
+  .wrap { width: 100%; max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 4px 2px; }
+  .brand { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 650; letter-spacing: .2px;
+    min-width: 0; max-width: 68%; }
+  .brand-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--t-accent);
+    box-shadow: 0 0 0 3px var(--t-accent-quiet); flex: none; }
+  .clock { color: var(--t-text-faint); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+
+  /* ---- 外壳栅格：左栏导航＋内容体（窄屏收顶部横条） ---- */
+  .home-shell { display: grid; grid-template-columns: 152px minmax(0, 1fr);
+    grid-template-areas: "rail body"; gap: 16px; align-items: start; width: 100%; min-width: 0; }
+  .shell-body { grid-area: body; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+  .tabs { grid-area: rail; display: flex; flex-direction: column; gap: 2px;
+    position: sticky; top: 12px; background: transparent; border: 0; padding: 2px 0 10px; }
+  .tab { display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0;
+    border: 0; background: transparent; border-radius: var(--r-sm);
+    padding: 8px 10px; font: inherit; font-size: 13px; font-weight: 500;
+    color: var(--t-text-soft); text-align: left; cursor: pointer; white-space: nowrap;
+    transition: background .15s ease, color .15s ease; }
+  .tab:hover { background: var(--t-surface-soft); color: var(--t-text); }
+  .tab.on { background: var(--t-accent-quiet); color: var(--t-accent); font-weight: 600;
+    box-shadow: inset 2px 0 0 var(--t-accent); }
+  #tip { margin: 0; font-size: 12px; color: var(--t-risk); min-height: 0; }
+  #tip:empty { display: none; }
+  .layout { display: block; max-width: none; margin: 0; padding: 0; }
+  .main { min-width: 0; }
+  #stage { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+  /* ---- 模块卡：一卡一模块，head 即 panelHead ---- */
+  .card {
+    background: var(--t-surface); border: 1px solid var(--t-line); border-radius: var(--r-lg);
+    padding: 16px; box-shadow: var(--t-shadow); min-width: 0;
+    animation: card-in .2s ease;
+  }
+  @keyframes card-in { from { opacity: .58; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  .card > .row.between:first-child {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: var(--t-surface-soft); border: 1px solid var(--t-line);
+    border-radius: 10px; padding: 9px 12px; margin: -2px 0 12px;
+  }
+  .card > .row.between:first-child .label {
+    font-size: 14px; font-weight: 650; letter-spacing: -.01em; color: var(--t-text);
+  }
+  .label { color: var(--t-text-faint); font-size: 11px; font-weight: 600; letter-spacing: .08em; }
+  .sub { color: var(--t-text-faint); font-size: 11.5px; line-height: 1.55; overflow-wrap: anywhere; }
+  .value { font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-width: 0; }
+  .row.between { justify-content: space-between; }
+
+  /* ---- 列表行（master 流）：pick＝可点条目 ---- */
+  .pick { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+    padding: 9px 10px; border: 1px solid var(--t-line); border-radius: 10px;
+    background: var(--t-surface); color: var(--t-text); font: inherit; font-size: 12.5px;
+    cursor: pointer; margin-bottom: 6px;
+    transition: border-color .15s ease, background .15s ease, box-shadow .15s ease; }
+  .pick:last-child { margin-bottom: 0; border-bottom: 1px solid var(--t-line); }
+  .pick:hover { border-color: var(--t-line-firm); background: var(--t-surface-soft); box-shadow: var(--t-shadow); }
+  .pick .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
+  .pick .v { color: var(--t-text-faint); font-size: 11px; white-space: nowrap; flex: 0 0 auto;
+    font-variant-numeric: tabular-nums; }
+  .pick .g { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 7px;
+    background: var(--t-accent-quiet); color: var(--t-accent); font-size: 10.5px; font-weight: 600; flex: none; }
+
+  /* ---- 状态格（stat） ---- */
+  .status-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .status-item { border: 1px solid var(--t-line); border-radius: 10px; padding: 10px 12px;
+    background: var(--t-surface-soft); min-width: 0; }
+  .status-item .label { font-size: 11px; }
+  .status-item .value { margin-top: 3px; font-size: 16px; }
+  .status-item .sub { margin-top: 2px; font-size: 10.5px; }
+
+  /* ----  pill / 输出 / 响应式 ---- */
+  .pill { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px;
+    font-size: 11px; font-weight: 600; background: var(--t-accent-quiet); color: var(--t-accent); }
+  @media (max-width: 860px) {
+    .wrap { max-width: 560px; }
+    .home-shell { grid-template-columns: minmax(0, 1fr); grid-template-areas: "rail" "body"; gap: 10px; }
+    .tabs { position: sticky; top: 0; z-index: 12; flex-direction: row; gap: 2px;
+      background: var(--t-canvas); border-bottom: 1px solid var(--t-line);
+      padding: 0; overflow-x: auto; }
+    .tab { width: auto; padding: 11px 10px 10px; border-radius: 0; }
+    .tab.on { background: transparent; box-shadow: inset 0 -2px 0 var(--t-accent); }
+    .status-grid { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }  /* ---- 关系模块：pane／panelHead／form-field／master 行 ---- */
+  .pane { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .pane[hidden] { display: none; }
+  .card > .card-title:first-child {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: var(--t-surface-soft); border: 1px solid var(--t-line);
+    border-radius: 10px; padding: 9px 12px; margin: -2px 0 12px;
+  }
+  .card-title > span:first-child { font-size: 14px; font-weight: 650; letter-spacing: -.01em; color: var(--t-text); }
+  .hint { color: var(--t-text-faint); font-size: 11.5px; font-weight: 400; }
+  .relation-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 9px; margin-top: 10px; }
+  .relation-form .wide { grid-column: 1 / -1; }
+  .relation-form label.block, label.block { display: flex; flex-direction: column; gap: 5px;
+    font-size: 12px; color: var(--t-text-faint); min-width: 0; }
+  .input { font: inherit; font-size: 13px; padding: 8px 10px; border: 1px solid var(--t-line);
+    border-radius: 10px; background: var(--t-surface); color: var(--t-text); min-width: 0; }
+  .input:focus { outline: 2px solid var(--t-accent-ring); border-color: var(--t-accent); }
+  select.input[multiple] { padding: 4px; }
+  .btn { font: inherit; font-size: 13px; font-weight: 600; padding: 9px 16px;
+    border: 1px solid var(--t-accent); border-radius: 10px; background: var(--t-accent);
+    color: #fff; cursor: pointer; transition: background .15s ease, border-color .15s ease, transform .08s ease; }
+  .btn:hover { background: var(--t-accent-hover); border-color: var(--t-accent-hover); }
+  .btn:active { transform: translateY(1px); }
+  .link { font: inherit; font-size: 12px; color: var(--t-accent); background: transparent;
+    border: 0; cursor: pointer; padding: 2px 6px; border-radius: 6px; white-space: nowrap; }
+  .link:hover { background: var(--t-accent-quiet); }
+  .relation-row { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 9px 10px; border: 1px solid var(--t-line); border-radius: 10px;
+    background: var(--t-surface); margin-bottom: 6px;
+    transition: border-color .15s ease, background .15s ease; }
+  .relation-row:last-child { margin-bottom: 0; }
+  .relation-row:hover { border-color: var(--t-line-firm); background: var(--t-surface-soft); }
+  .relation-name { font-size: 13px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+  .relation-meta { font-size: 11px; color: var(--t-text-faint); margin-top: 3px; overflow-wrap: anywhere; }
+  .relation-actions { display: flex; gap: 7px; align-items: center; flex: none; }
+  .empty { color: var(--t-text-faint); font-size: 12px; text-align: center; padding: 14px 0; }
+  footer { color: var(--t-text-faint); font-size: 11.5px; line-height: 1.6; padding: 4px 2px 0; }
+  .toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 14px) scale(.97);
+    opacity: 0; z-index: 60; max-width: min(92vw, 420px); padding: 9px 14px; border-radius: 10px;
+    font-size: 12.5px; background: var(--t-surface); color: var(--t-text);
+    border: 1px solid var(--t-line-firm); box-shadow: var(--t-shadow-lift);
+    pointer-events: none; transition: opacity .18s ease, transform .18s ease; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  @media (max-width: 460px) {
+    .relation-form { grid-template-columns: 1fr; }
+    .relation-form .wide { grid-column: auto; }
+    .relation-row { align-items: flex-start; }
+  }</style>
+
+</head>
+<body><div class="wrap app">
+<header>
+    <div style="display:flex;align-items:center">
+      <div class="brand" role="button" tabindex="0"><span class="dot"></span><span class="brand-name">智慧幻方生态联络</span></div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <div class="clock" id="clock">--</div>
+    </div>
+  </header>
+<div id="homeShell" class="home-shell">
+<nav class="tabs" id="module-nav" aria-label="模块导航">
+<button class="tab on" type="button" data-tab="people">人物</button><button class="tab" type="button" data-tab="relations">生态联络</button><button class="tab" type="button" data-tab="history">互动</button><button class="tab" type="button" data-tab="events">社会事件</button>
+</nav>
+<div class="shell-body">
+<div class="layout"><main class="main">
+<section class="pane" id="pane-people">
+<div class="card"><div class="card-title"><span>新增人物 / 组织</span><span class="hint">身份由关系模块统一维护</span></div>
+<div class="relation-form"><label class="block">名称<input class="input" id="personName" placeholder="姓名或组织名称"></label>
+<label class="block">主体类型<select class="input" id="entityType"><option value="person">个人</option><option value="organization">组织</option></select></label>
+<label class="block wide">别名（逗号分隔）<input class="input" id="aliases" placeholder="常用称呼、简称"></label>
+<div class="wide"><button class="btn" id="addPerson">保存人物</button></div></div></div>
+<div class="card"><div id="peopleList" aria-live="polite"><div class="empty">正在读取…</div></div></div>
+</section>
+<section class="pane" id="pane-relations" hidden>
+<div class="card"><div class="card-title"><span>建立关系</span><span class="hint">关系是有方向的主体 → 客体</span></div>
+<div class="relation-form"><label class="block">主体<select class="input" id="subject"></select></label>
+<label class="block">联络类型<select class="input" id="relationType"><option value="family">家人</option><option value="friend">朋友</option><option value="colleague">同事</option><option value="customer">客户</option><option value="supplier">供应商</option><option value="doctor">医生</option><option value="bank_manager">银行经理</option><option value="partner">合作伙伴</option><option value="acquaintance">熟人</option><option value="lover">恋人</option></select></label>
+<label class="block wide">客体<select class="input" id="object"></select></label>
+<label class="block">熟悉度（0–100）<input class="input" id="familiarity" type="number" min="0" max="100" value="0"></label>
+<label class="block">信任度（0–100）<input class="input" id="trust" type="number" min="0" max="100" value="0"></label>
+<label class="block wide">备注<input class="input" id="relationNote" placeholder="关系来源、背景或边界"></label>
+<div class="wide"><button class="btn" id="saveRelation">保存关系</button></div></div></div>
+<div class="card"><div class="card-title"><span>她身边的人</span><span class="hint">按聊过的条数排</span></div><div id="circleList" aria-live="polite"><div class="empty">正在读取…</div></div></div>
+<div class="card"><div class="card-title"><span>智慧幻方生态联络</span><button class="link" id="refreshRelations">刷新</button></div><div id="relationList" aria-live="polite"><div class="empty">暂无关系</div></div></div>
+</section>
+<section class="pane" id="pane-history" hidden><div class="card"><div class="card-title"><span id="historyTitle">最近互动</span><select class="input" id="historyPerson" style="max-width:180px"></select></div><div id="interactionList" aria-live="polite"><div class="empty">正在读取…</div></div></div></section>
+<section class="pane" id="pane-events" hidden><div class="card"><div class="card-title"><span>社会事件</span><span class="hint">邀请、聚会、纪念日与共同活动</span></div><div class="relation-form"><label class="block wide">事件名称<input class="input" id="eventTitle" placeholder="例如：周末聚餐"></label><label class="block">开始时间<input class="input" id="eventStart" type="datetime-local"></label><label class="block">地点<input class="input" id="eventLocation" placeholder="地点"></label><label class="block wide">参与者<select class="input" id="eventParticipants" multiple size="4"></select></label><div class="wide"><button class="btn" id="saveEvent">保存事件</button></div></div></div><div class="card"><div class="card-title"><span>事件列表</span><button class="link" id="refreshEvents">刷新</button></div><div id="eventList" aria-live="polite"><div class="empty">暂无事件</div></div></div></section>
+</main>
+</div>
+<footer>关系模块负责人物档案、主体关系、互动历史与社会事件；终端负责日程和行动协调。</footer>
+</div>
+</div>
+</div><script type="module" src="./app.js?v=1.0.1"></script>
+<script>(function(){const e=document.getElementById("clock");function t(){e.textContent=new Date().toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"})}t();setInterval(t,20000)})();</script>
+<script>(function(){const M={"READY":"就绪","LIVE":"运行中","LINKED":"已连接","OK":"正常","INFO":"信息","ERROR":"错误","CORE":"核心","WORLD":"世界","SCHEDULE":"日程","MEMORY":"记忆","MEDIA":"媒体","RUNTIME":"运行时","CONSOLE":"控制台","API":"接口","DEBUG":"调试","CONFIG":"配置","CHAIN":"调用链","LINK":"连接","FILTER":"筛选","EXPORT":"导出","ACCOUNTING":"统计归类","MODEL ROUTER":"模型路由","USAGE":"用量","ITEMS":"项","INPUT":"输入","OUTPUT":"输出","TODAY":"今日","TOTAL":"合计","STATUS":"状态","SETTINGS":"设置","REFRESH":"刷新","SAVE":"保存","DELETE":"删除","CLOSE":"关闭","SEARCH":"搜索","EMOTION STATE":"情绪状态","HEARTFLOW":"情绪状态机","EVENT":"事件","CAUSE":"原因","ACCUMULATION":"情绪积累","DECAY":"衰减","PERSISTENCE":"持续","PRIMARY":"主情绪","SECONDARY":"次情绪","INTENSITY":"强度","TARGET":"目标","DESIRE":"欲求","RELATIONSHIP MODIFIER":"关系修正","PHYSIOLOGY SNAPSHOT":"生理状态","EXPRESSION":"表达状态","TONE":"语气","WARMTH":"亲和度","DIRECTNESS":"直接度","SARCASM":"讽刺度","BEHAVIOR":"行为倾向","PROVIDER":"供应商"};
+function tr(s){Object.keys(M).sort((a,b)=>b.length-a.length).forEach(k=>{s=s.split(k).join(M[k])});return s}
+function walk(root){
+ if(!root)return;
+ if(root.nodeType===3){const p=root.parentElement;if(p&&!/^(SCRIPT|STYLE|CODE|PRE|TEXTAREA)$/.test(p.tagName)){const v=tr(root.nodeValue);if(v!==root.nodeValue)root.nodeValue=v}return}
+ if(root.nodeType!==1&&root!==document.body)return;
+ if(root.nodeType===1&&/^(SCRIPT|STYLE|CODE|PRE|TEXTAREA)$/.test(root.tagName))return;
+ if(root.nodeType===1){["placeholder","title","aria-label"].forEach(k=>{if(root.hasAttribute(k)){const v=root.getAttribute(k),n=tr(v);if(n!==v)root.setAttribute(k,n)}})}
+ const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode())){const p=n.parentElement;if(p&&!/^(SCRIPT|STYLE|CODE|PRE|TEXTAREA)$/.test(p.tagName)){const v=tr(n.nodeValue);if(v!==n.nodeValue)n.nodeValue=v}}
+ if(root.querySelectorAll)root.querySelectorAll("[placeholder],[title],[aria-label]").forEach(e=>["placeholder","title","aria-label"].forEach(k=>{if(e.hasAttribute(k)){const v=e.getAttribute(k),n=tr(v);if(n!==v)e.setAttribute(k,n)}}))
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",()=>walk(document.body),{once:true});else walk(document.body);
+new MutationObserver(records=>records.forEach(r=>{if(r.type==="characterData")walk(r.target);else r.addedNodes.forEach(walk)})).observe(document.documentElement,{subtree:true,childList:true,characterData:true});
+})();</script><script id="amo-clock">
+(function(){
+  var clock = document.getElementById("clock");
+  if (!clock) return;
+  function p(n){ return String(n).padStart(2, "0"); }
+  function tick(){
+    var d = new Date();
+    var w = ["星期日","星期一","星期二","星期三","星期四","星期五","星期六"];
+    clock.textContent = d.getFullYear() + "-" + p(d.getMonth()+1) + "-" + p(d.getDate())
+      + " " + w[d.getDay()] + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+  tick();
+  setInterval(tick, 20000);
+})();
+</script>
+</body></html>

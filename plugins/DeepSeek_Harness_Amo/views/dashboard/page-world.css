@@ -1,0 +1,186 @@
+/* ============================================================
+   她的世界 · 统一模块样式（2026-12-07 五模块融合，module-fuse）
+   一套视觉语言：全部走 dashboard-base.css 的 --t-* token（亮/暗主题自动），
+   复用全局 .panel-head / .stat-grid / .stat / .btn；这里只补世界模块专有件：
+   常驻子导航条、跨域 KPI 按钮、交叉互联卡、直达 chips。
+   ============================================================ */
+
+/* ---- 常驻子模块导航（顶栏下、内容上；仅 world 六视图显示） ---- */
+.world-subnav {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  padding: var(--sp-2) var(--sp-4);
+  background: var(--t-surface);
+  border-bottom: 1px solid var(--t-line);
+}
+.world-subnav[hidden] { display: none; }
+.wsn-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  letter-spacing: .06em;
+  color: var(--t-accent);
+}
+.wsn-brand svg { width: 14px; height: 14px; }
+.wsn-list { display: inline-flex; gap: 4px; flex-wrap: wrap; min-width: 0; }
+.wsn-list button {
+  font: inherit;
+  font-size: var(--fs-body);
+  font-weight: 550;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--t-text-soft);
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease),
+              border-color var(--dur) var(--ease);
+}
+.wsn-list button:hover { background: var(--t-surface-soft); color: var(--t-text); }
+.wsn-list button.active {
+  background: var(--t-accent-quiet);
+  color: var(--t-accent);
+  border-color: var(--accent-ring);
+  font-weight: 650;
+}
+.wsn-hint { margin-left: auto; font-size: var(--fs-micro); color: var(--t-text-faint); flex: none; }
+
+/* ---- 世界页内容 ---- */
+.w-band {
+  margin: var(--sp-4) 0 var(--sp-2);
+  font-size: var(--fs-micro);
+  font-weight: 650;
+  letter-spacing: .08em;
+  color: var(--t-text-faint);
+}
+.w-band:first-of-type { margin-top: 0; }
+
+/* 跨域 KPI：可点击的 .stat（复用全局 seamless 格） */
+button.stat.w-kpi {
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border: 0;
+  transition: background var(--dur) var(--ease);
+}
+button.stat.w-kpi:hover { background: var(--t-accent-quiet); }
+button.stat.w-kpi:active { transform: translateY(1px); }
+button.stat.w-kpi .sub { white-space: normal; }
+
+/* 交叉互联卡 */
+.w-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: var(--sp-3);
+}
+.w-link {
+  border: 1px solid var(--t-line);
+  border-radius: var(--r-md);
+  background: var(--t-canvas);
+  padding: var(--sp-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+  transition: border-color var(--dur) var(--ease);
+}
+.w-link:hover { border-color: var(--t-line-firm); }
+.w-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.w-title { font-size: var(--fs-title); font-weight: 700; color: var(--t-text); }
+.w-tag {
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  color: var(--t-accent);
+  background: var(--t-accent-quiet);
+  border-radius: 999px;
+  padding: 2px 9px;
+}
+.w-sides { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: stretch; }
+.w-sides.w-solo { grid-template-columns: 1fr; }
+.w-side {
+  border: 1px solid var(--t-line);
+  border-radius: var(--r-sm);
+  padding: 10px 12px;
+  min-width: 0;
+  background: var(--t-surface-soft);
+}
+.w-k {
+  font-size: var(--fs-micro);
+  font-weight: 650;
+  letter-spacing: .05em;
+  color: var(--t-text-faint);
+}
+.w-v {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--t-text);
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.w-v.is-ok { color: var(--t-ok); }
+.w-v.is-risk { color: var(--t-risk); }
+.w-s { font-size: var(--fs-micro); color: var(--t-text-faint); margin-top: 3px; line-height: 1.55; }
+.w-arrow { align-self: center; color: var(--t-text-faint); font-size: 15px; }
+.w-body {
+  border: 1px solid var(--t-line);
+  border-radius: var(--r-sm);
+  padding: 10px 12px;
+  background: var(--t-surface-soft);
+  font-size: var(--fs-body);
+  color: var(--t-text-soft);
+  line-height: 1.6;
+  min-width: 0;
+}
+.w-body b { color: var(--t-text); font-variant-numeric: tabular-nums; }
+.w-body.is-risk { color: var(--t-risk); }
+.w-foot {
+  margin: 0;
+  font-size: var(--fs-micro);
+  color: var(--t-text-faint);
+  line-height: 1.6;
+  border-top: 1px dashed var(--t-line);
+  padding-top: 8px;
+}
+.w-goto { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* 子模块直达 chips */
+.w-jump { display: flex; gap: 6px; flex-wrap: wrap; margin-top: var(--sp-3); }
+.w-chip {
+  font: inherit;
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  border: 1px solid var(--t-line);
+  background: transparent;
+  color: var(--t-text-soft);
+  padding: 4px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease),
+              color var(--dur) var(--ease);
+}
+.w-chip:hover { border-color: var(--t-line-firm); background: var(--t-surface-soft); color: var(--t-text); }
+
+.w-note {
+  margin: var(--sp-4) 0 0;
+  font-size: var(--fs-micro);
+  color: var(--t-text-faint);
+  line-height: 1.6;
+  border-top: 1px solid var(--t-line);
+  padding-top: var(--sp-3);
+}
+
+@media (max-width: 700px) {
+  .w-sides { grid-template-columns: 1fr; }
+  .w-arrow { display: none; }
+  .wsn-hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wsn-list button, button.stat.w-kpi, .w-link, .w-chip { transition: none; }
+  button.stat.w-kpi:active { transform: none; }
+}

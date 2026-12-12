@@ -1,0 +1,180 @@
+/* ⑩ 终端 · 宿主 · page-host.css
+   设置行/开关/模板卡/AKC 样式（旧版移植，走新 token）。 */
+
+.host-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: var(--sp-3) 0 var(--sp-4);
+}
+.host-tab {
+  border: 1px solid var(--t-line);
+  background: transparent;
+  color: var(--t-text-soft);
+  font-size: 12.5px;
+  padding: 6px 12px;
+  border-radius: 99px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+.host-tab:hover { border-color: var(--t-line-firm); color: var(--t-text); }
+.host-tab.active {
+  background: var(--t-accent-quiet);
+  border-color: var(--accent-ring);
+  color: var(--t-accent);
+  font-weight: 600;
+}
+.host-view[hidden] { display: none; }
+.host-first-sect { border-top: 0; padding-top: var(--sp-2); }
+
+.host-group-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: var(--sp-3);
+}
+
+/* 设置行 */
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-x: hidden;
+}
+.setting-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 25%;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--t-line);
+}
+.setting-row:first-of-type { border-top: 0; }
+.setting-row > div { min-width: 0; }
+.setting-row .name { font-size: 12.5px; font-weight: 500; color: var(--t-text); }
+.setting-row .hint {
+  color: var(--t-text-faint);
+  font-size: 11px;
+  margin-top: 2px;
+  line-height: 1.4;
+}
+.setting-row .control {
+  min-width: 0;
+  width: 100%;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+}
+.setting-row .control .input { max-width: 100%; }
+.setting-row .control input[type=checkbox] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--t-accent);
+}
+.setting-row.wide { grid-template-columns: 1fr; }
+.setting-row.wide .control { justify-content: stretch; }
+.setting-row.input-row { grid-template-columns: minmax(0, 4fr) minmax(0, 1fr); gap: 8px; }
+.setting-row.input-row .control { justify-content: stretch; }
+.setting-row.input-row .control .input { width: 100%; }
+
+/* 双态开关 */
+.toggle-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 96px;
+  height: 30px;
+  border: 1px solid var(--t-line-firm);
+  border-radius: 999px;
+  overflow: hidden;
+  flex: none;
+}
+.toggle-switch button {
+  border: 0;
+  background: transparent;
+  color: var(--t-text-faint);
+  font-size: 12px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background .15s ease, color .15s ease;
+}
+.toggle-switch button:hover { background: var(--t-surface-soft); }
+.toggle-switch button.active.on { background: var(--t-accent); color: #fff; }
+.toggle-switch button.active.on:hover { background: var(--t-accent-hover); }
+.toggle-switch button.active.off { background: var(--t-text-soft); color: var(--t-canvas); }
+
+/* 模板编辑卡 */
+.template-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+}
+.template-remove { flex: none; }
+.template-card {
+  border: 1px solid var(--t-line);
+  border-radius: 10px;
+  padding: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+}
+.template-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--t-text);
+}
+.template-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+@media (max-width: 640px) {
+  .template-grid { grid-template-columns: 1fr; }
+}
+.template-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--t-text-faint);
+}
+.template-field textarea { min-height: 54px; }
+.template-add {
+  width: 100%;
+  padding: 8px 10px;
+  font-size: 12px;
+  border-style: dashed;
+}
+
+/* AKC 知识库 */
+.akc-note { font-size: 11.5px; color: var(--t-text-faint); margin: 2px 0 10px; }
+.akc-tags { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.akc-tag {
+  font-size: 10.5px;
+  border: 1px solid var(--t-line);
+  border-radius: 999px;
+  padding: 1px 7px;
+  color: var(--t-text-faint);
+}
+.akc-row {
+  border: 1px solid var(--t-line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+.akc-row .head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--t-text-faint);
+}
+.akc-row .title { margin: 3px 0 4px; font-size: 13.5px; font-weight: 600; color: var(--t-text); }
+.akc-row .body { font-size: 12px; color: var(--t-text-faint); line-height: 1.45; }

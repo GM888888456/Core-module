@@ -1,0 +1,29 @@
+name: DeepSeek_Harness_Amo
+display_name: 智慧幻方
+plugin_order: 10
+desc: 智慧幻方 · 五合一统一模块：终端（人格/记忆/日程/心流/影像/语音）＋关系＋公司（市场）＋医疗＋银行。原五个插件融合为一个，内部子系统、配置与数据目录保持原样。
+short_desc: 智慧幻方 · 五合一
+version: 2.0.0
+author: 墨辞烟
+astrbot_version: ">=4.5.7"
+support_platforms:
+  - aiocqhttp
+  - lark
+  - dingtalk
+  - telegram
+tags:
+  - 陪伴
+  - 记忆
+  - 关系
+  - 世态
+  - 医疗
+  - 金融
+views:
+  - name: dashboard
+    target: plugin_page
+    title: 智慧幻方：终端面板
+    description: 终端主面板：人格档案、记忆、心情、照片、银行、公司、医院、生活等子页面
+  - name: relationship
+    target: plugin_page
+    title: 智慧幻方：关系面板
+    description: 人物身份、社会关系、信任熟悉度、互动历史

@@ -1,0 +1,28 @@
+/* ⑦ 银行 · page-bank.css
+   master-detail 与表格组件在 dashboard-base.css（.mb-*/.mc-table），
+   这里只放本页特有。 */
+
+/* 流水金额 */
+.mb-amount {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: var(--fs-body);
+}
+.mb-amount.in { color: var(--t-ok); }
+.mb-amount.out { color: var(--t-risk); }
+.mb-sentinel { text-align: center; padding: var(--sp-3); }
+
+/* 信贷试算结果 */
+.mb-credit-card {
+  border: 1px solid var(--t-line);
+  border-radius: var(--r-md);
+  padding: var(--sp-4);
+}
+.mb-credit-verdict {
+  font-size: 16px;
+  font-weight: 650;
+  margin-bottom: 4px;
+}
+.mb-credit-verdict.ok { color: var(--t-ok); }
+.mb-credit-verdict.risk { color: var(--t-risk); }

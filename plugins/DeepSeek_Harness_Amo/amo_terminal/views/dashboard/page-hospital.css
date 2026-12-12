@@ -1,0 +1,5 @@
+/* ⑧ 医院 · page-hospital.css
+   master-detail/表格组件在 dashboard-base.css，这里只放本页特有。 */
+
+.mh-flow { min-width: 0; }
+.mh-flow .form-row { margin-bottom: 4px; }

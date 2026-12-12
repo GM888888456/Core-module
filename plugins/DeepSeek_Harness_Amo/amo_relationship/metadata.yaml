@@ -1,0 +1,18 @@
+name: DeepSeek_Harness_Amo_Relationship
+display_name: 智慧幻方：关系
+plugin_order: 30
+desc: 智慧幻方：关系：人物身份、社会关系、信任熟悉度、互动历史与社会事件
+short_desc: 智慧幻方：关系
+version: 1.2.1
+author: 墨辞烟
+astrbot_version: ">=4.5.7"
+repo: https://github.com/GM888888456/DeepSeek_Harness_Amo_Relationship/
+support_platforms:
+  - aiocqhttp
+  - lark
+  - dingtalk
+  - telegram
+tags:
+  - 关系
+  - 人物
+  - 社会网络

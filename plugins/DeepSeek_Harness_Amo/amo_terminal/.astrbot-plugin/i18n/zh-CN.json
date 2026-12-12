@@ -1,0 +1,15 @@
+{
+  "metadata": {
+    "display_name": "DeepSeek Harness Amo Terminal"
+  },
+  "views": {
+    "dashboard": {
+      "title": "智慧幻方：终端"
+    }
+  },
+  "pages": {
+    "dashboard": {
+      "title": "智慧幻方：终端"
+    }
+  }
+}

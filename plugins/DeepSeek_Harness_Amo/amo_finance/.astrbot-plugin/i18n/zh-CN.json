@@ -1,0 +1,15 @@
+{
+  "metadata": {
+    "display_name": "DeepSeek Harness Amo Finance"
+  },
+  "views": {
+    "dashboard": {
+      "title": "智慧幻方：银行"
+    }
+  },
+  "pages": {
+    "dashboard": {
+      "title": "智慧幻方：银行"
+    }
+  }
+}

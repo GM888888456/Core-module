@@ -1,0 +1,15 @@
+{
+  "metadata": {
+    "display_name": "DeepSeek Harness Amo Medical"
+  },
+  "views": {
+    "dashboard": {
+      "title": "智慧幻方：医疗"
+    }
+  },
+  "pages": {
+    "dashboard": {
+      "title": "智慧幻方：医疗"
+    }
+  }
+}

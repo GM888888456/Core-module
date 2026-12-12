@@ -1,0 +1,15 @@
+{
+  "metadata": {
+    "display_name": "DeepSeek Harness Amo Market"
+  },
+  "views": {
+    "dashboard": {
+      "title": "智慧幻方：公司"
+    }
+  },
+  "pages": {
+    "dashboard": {
+      "title": "智慧幻方：公司"
+    }
+  }
+}
