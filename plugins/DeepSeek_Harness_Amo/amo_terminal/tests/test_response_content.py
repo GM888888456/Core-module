@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from amo_core.response_content import (  # noqa: E402
     extract_user_visible_content,
     has_reasoning_payload,
+    strip_reasoning_chains,
     is_ambient_group_turn,
     is_bracket_only_text,
     should_drop_internal_note,
@@ -89,6 +90,21 @@ def test_mixed_nested_chain_skips_reasoning_components():
     ]))
     assert extract_user_visible_content(resp) == "这是正常回答"
     assert has_reasoning_payload(resp) is True
+
+
+def test_reasoning_components_are_removed_from_framework_send_chain():
+    visible = SimpleNamespace(type="plain", text="正常回答")
+    hidden = Chain("内部推理", chain_type="reasoning")
+    resp = Resp(result=SimpleNamespace(chain=[hidden, visible]))
+    assert strip_reasoning_chains(resp) == 1
+    assert resp.result.chain == [visible]
+    assert extract_user_visible_content(resp) == "正常回答"
+
+
+def test_reasoning_only_framework_chain_is_cleared():
+    resp = Resp(result=Chain("内部推理", chain_type="reasoning"))
+    assert strip_reasoning_chains(resp) == 1
+    assert resp.result.chain == []
 
 
 def test_reasoning_payload_does_not_hide_separate_final_answer():
