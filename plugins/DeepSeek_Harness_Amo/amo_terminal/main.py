@@ -3889,7 +3889,26 @@ class HumanCorePlugin(WebApiMixin, ContextMixin, CommandMixin, TickerMixin, Repl
                         except Exception:
                             pass
         except Exception as _san_early_exc:
-            logger.debug("[amo] 出口清洗（early）失败，沿用原文: %s" % _san_early_exc)
+            # 安全出口清洗异常时绝不 fail-open；清空框架待发送链，宁可本轮不回复。
+            logger.warning("[OUTPUT_SANITIZER] stage=llm_response action=SILENT reason=early_sanitizer_error type=%s",
+                           type(_san_early_exc).__name__)
+            try:
+                event.set_extra("amo_llm_blocked", True)
+            except Exception:
+                pass
+            for _attr_fail in ("completion_text", "text", "content"):
+                try:
+                    if hasattr(resp, _attr_fail):
+                        setattr(resp, _attr_fail, "")
+                except Exception:
+                    pass
+            _res_fail = getattr(resp, "result", None)
+            if _res_fail is not None and hasattr(_res_fail, "chain"):
+                try:
+                    _res_fail.chain = []
+                except Exception:
+                    pass
+            return
 
         # 语义一致性与认知冲突静默监测（约束 5：只记录冲突日志，不修改人格回复）
         try:
