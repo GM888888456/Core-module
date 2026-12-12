@@ -27,7 +27,7 @@ PUBLIC = ('reload_if_changed', 'reset')
 _SHARED_NAME = "amo_shared_config_watch"
 #: 终端插件的目录名（改名、多版本都认）
 _TERMINAL_DIRS = (
-    "DeepSeek_Harness_Amo_Terminal", "deepseek_harness_amo_terminal",
+    "amo_terminal", "DeepSeek_Harness_Amo_Terminal", "deepseek_harness_amo_terminal",
     "Astrbot_Amo_forever", "astrbot_plugin_amo_forever", "amo_forever",
 )
 
