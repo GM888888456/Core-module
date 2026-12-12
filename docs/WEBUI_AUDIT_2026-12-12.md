@@ -64,3 +64,16 @@
 - 最终 CI run `48968573728` 已通过，覆盖 import smoke、dashboard JavaScript 语法、HTML/CSS 一致性、WeChat 配色和 safe-area 测试。
 
 - 进一步补齐 iOS 竖屏安全区：顶部栏计入 `safe-area-inset-top`，底部 TabBar 保留 `safe-area-inset-bottom`；移动端输入控件统一 16px，避免 Safari 聚焦缩放；主题按钮触控区域加大。
+
+## Unified module code duplication beyond the UI
+
+A Git-tree blob-hash inventory also found byte-identical cross-subsystem helpers in the merged plugin:
+
+- `config_guard.py` and `knowledge_link.py` are repeated across the five domain packages.
+- `tools/check_version.py` is repeated across all five packages.
+- `chain.py`, `link.py`, and `config_watch.py` have multiple identical copies across Finance, Market, Medical, Terminal, and nested media/memory packages.
+- Shared logo and dashboard theme assets are duplicated in several package locations.
+
+The largest domain entry files are still substantial (Terminal `main.py` about 6,055 lines, Finance `main.py` about 3,437 lines, Medical `main.py` about 1,530 lines). This is a later maintainability target, but it should not be mixed into the dashboard styling change.
+
+**Recommended next step:** introduce a small `amo_shared/` package for genuinely common helpers (configuration path resolution, API gateway/link client, version checks, config watch, and shared idempotency primitives). Keep compatibility shim modules at the old import paths so existing relative-import fallbacks and standalone plugin loading continue to work. Consolidate one helper family at a time with import smoke tests for each sub-package and unified plugin lifecycle tests. Do not merge domain-specific business rules into the shared package.
