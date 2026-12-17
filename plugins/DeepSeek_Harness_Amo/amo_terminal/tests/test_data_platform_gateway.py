@@ -99,3 +99,56 @@ def test_group_autonomous_recall_sends_registered_group_anchor():
     payload = gateway.client.calls[0][2]
     assert payload["owner_entity_id"] == "33333333-3333-4333-8333-333333333333"
     assert payload["scope_type"] == "GROUP"
+
+
+def test_terminal_memory_write_uses_external_gateway_and_stable_source_ref(monkeypatch):
+    calls = []
+
+    class FakeGateway:
+        enabled = True
+
+        async def create_memory(self, entry, *, scope_type, source_ref, scope_entity_id):
+            calls.append((entry, scope_type, source_ref, scope_entity_id))
+            return {"id": "memory-1"}
+
+    fake = FakeGateway()
+    monkeypatch.setattr(
+        data_platform.AmoDataGateway,
+        "from_env",
+        classmethod(lambda cls, **kwargs: fake),
+    )
+    mixin = object.__new__(MemoryOpsMixin)
+    content = "用户已经完成大学阶段学习，后续计划继续深造。"
+
+    first = asyncio.run(
+        mixin._data_platform_write_memory(
+            "relationship-user",
+            content,
+            kind="education",
+            tier=2,
+            scope="private",
+            metadata={"life_stage": "UNIVERSITY"},
+        )
+    )
+    second = asyncio.run(
+        mixin._data_platform_write_memory(
+            "relationship-user",
+            content,
+            kind="education",
+            tier=2,
+            scope="private",
+            metadata={"life_stage": "UNIVERSITY"},
+        )
+    )
+
+    assert first is True and second is True
+    assert len(calls) == 2
+    entry, scope_type, source_ref, scope_entity_id = calls[0]
+    assert scope_type == "private"
+    assert scope_entity_id == "relationship-user"
+    assert source_ref.startswith("terminal:memory:")
+    assert calls[1][2] == source_ref
+    assert entry["category"] == "life_history.education"
+    assert entry["metadata"]["domain"] == "life_history.education"
+    assert entry["metadata"]["life_track"] == "EDUCATION"
+    assert entry["metadata"]["event_category"] == "EDUCATION_TRANSITION"
