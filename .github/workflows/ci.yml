@@ -7,7 +7,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, fix/external-memory-bridge-20261217]
   pull_request:
     branches: [main]
 
@@ -31,6 +31,12 @@ jobs:
         run: |
           find plugins/DeepSeek_Harness_Amo -path '*/views/dashboard/*.js' -print0 |
             xargs -0 -r -n1 node --check
+
+      - name: Five-plugin external memory bridge tests
+        run: |
+          PYTHONPATH=plugins/DeepSeek_Harness_Amo/amo_terminal:src python -m pytest -q \
+            plugins/DeepSeek_Harness_Amo/amo_terminal/tests/test_knowledge_link.py \
+            plugins/DeepSeek_Harness_Amo/amo_terminal/amo_shared/tests/test_shims.py
 
       - name: Count collected tests
         id: count
