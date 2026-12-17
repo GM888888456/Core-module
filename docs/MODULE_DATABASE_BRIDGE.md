@@ -60,10 +60,14 @@ relationship, provision a principal and token with:
 
 Terminal's conversation gateway also needs explicit shared-memory scopes:
 `data:read:relationship`, `data:write:relationship`,
-`data:write:group`, and domain read/write grants for the actual
-`life_history.*` domains it uses. Grant `data:read:private` as needed for
-owner-private memories. Do not replace these with `data:read:all` or
-`data:write:all`.
+`data:write:group`, `data:read:domain:life_history`, and
+`data:write:domain:life_history`. To recall records written by the four
+business modules, grant read access to their `module.*` domains
+(`module.finance`, `module.medical`, `module.market`,
+`module.relationship`, and `module.terminal`) as appropriate. It should not
+receive write access to another module's namespace unless that is explicitly
+intended. Grant `data:read:private` as needed for owner-private memories. Do
+not replace these with `data:read:all` or `data:write:all`.
 
 The token may receive additional `data:read:domain:...` scopes for shared
 library domains it is allowed to read, such as `life_history`, `project`,
