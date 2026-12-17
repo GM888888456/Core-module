@@ -93,8 +93,10 @@ class AmoDataGateway:
             timeout = 8.0
         return cls(
             os.environ.get("AMO_DATA_API_URL", ""),
-            os.environ.get("AMO_DATA_API_TOKEN", ""),
-            os.environ.get("AMO_DATA_OWNER_ENTITY_ID", ""),
+            os.environ.get("AMO_DATA_API_TOKEN_TERMINAL")
+            or os.environ.get("AMO_DATA_API_TOKEN", ""),
+            os.environ.get("AMO_DATA_OWNER_ENTITY_ID_TERMINAL")
+            or os.environ.get("AMO_DATA_OWNER_ENTITY_ID", ""),
             timeout=timeout,
             client_factory=client_factory,
             logger=logger,
