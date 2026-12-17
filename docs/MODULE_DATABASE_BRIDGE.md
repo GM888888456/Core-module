@@ -1,0 +1,90 @@
+# Module-database bridge for the five Amo plugins
+
+The five plugins use one shared client implementation at
+`plugins/DeepSeek_Harness_Amo/amo_terminal/amo_shared/knowledge_link.py`.
+The public `knowledge_link.py` files in each plugin are shims only. The shared
+client calls the independently deployed Module-database HTTP API; it does not
+open Terminal's local SQLite knowledge database and never receives PostgreSQL
+credentials.
+
+## Required deployment configuration
+
+Set these variables in the AstrBot process environment (not in Git and not in
+plugin source files):
+
+| Variable | Purpose |
+|---|---|
+| `AMO_DATA_API_URL` | Base URL of Module-database, e.g. `https://memory.example.com` |
+| `AMO_DATA_API_TOKEN_TERMINAL` | Dedicated bearer token for Terminal |
+| `AMO_DATA_API_TOKEN_FINANCE` | Dedicated bearer token for Finance |
+| `AMO_DATA_API_TOKEN_MEDICAL` | Dedicated bearer token for Medical |
+| `AMO_DATA_API_TOKEN_MARKET` | Dedicated bearer token for Market |
+| `AMO_DATA_API_TOKEN_RELATIONSHIP` | Dedicated bearer token for Relationship |
+| `AMO_DATA_OWNER_ENTITY_ID` | Canonical owner entity UUID used for PRIVATE retrieval and memory writes |
+| `AMO_DATA_API_TIMEOUT` | Optional HTTP timeout in seconds (default 5, maximum 20) |
+| `AMO_KNOWLEDGE_DISABLE` | Set to `1` to disable the bridge |
+
+A module-specific owner override is supported, for example
+`AMO_DATA_OWNER_ENTITY_ID_FINANCE`. Prefer one canonical owner UUID shared by
+all five modules unless the data model intentionally uses separate owners.
+
+The generic `AMO_DATA_API_TOKEN` is ignored by default. It is accepted only
+when `AMO_DATA_ALLOW_SHARED_TOKEN=1` is explicitly set. Production should use
+five distinct credentials.
+
+## Minimum credential scopes
+
+For each module `M`, where `M` is terminal / finance / medical / market /
+relationship, provision a principal and token with:
+
+- `data:read`
+- `data:read:private`
+- `data:read:domain:module.M`
+- `data:write:memory`
+- `data:write:domain:module.M`
+
+The token may receive additional `data:read:domain:...` scopes for shared
+library domains it is allowed to read, such as `life_history`, `project`,
+`knowledge`, `world`, or `self`. Do not grant `data:read:all` or
+`admin:*` to ordinary modules. Each module writes only to its own
+`module.<name>` domain; the server enforces the token's domain scopes.
+
+The `owner_entity_id` must already exist in the data platform's `entities`
+table. It is not inferred from the plugin name or caller-supplied chat text.
+
+## Runtime API flow
+
+- Health: `GET /health/ready`
+- Write module memory: `POST /v1/memories`
+- Retrieve canonical long-term memory: `POST /v1/memory/retrieve`
+- Read platform memory diagnostics: `GET /v1/memory/health`
+
+The retrieval request always includes `owner_entity_id` and
+`scope_type=PRIVATE`. The server applies both the owner entity anchor and the
+credential's domain scopes to full-text, vector, time and timeline retrieval.
+The unscoped entity-discovery path is deliberately skipped for scoped plugin
+tokens. Missing owner IDs, missing domain scopes, 401, 403 and network errors
+are returned as explicit failures; the plugin does not silently claim that a
+memory was saved or retrieved.
+
+`POST /v1/context/retrieve` is a separate conversation-context engine. It is
+not the canonical long-term memory endpoint used by this bridge.
+
+## Installation layout
+
+The five plugin directories must remain siblings under
+`plugins/DeepSeek_Harness_Amo/`, with `amo_terminal/amo_shared/` present.
+The four other plugin shims locate that shared implementation at runtime. If
+the Terminal plugin is absent or installed in another directory, the shim
+logs a warning and returns a non-working fallback instead of crashing the
+host. Install/update the five plugin folders together.
+
+Regenerate and verify the shims from the Terminal plugin directory:
+
+```bash
+python3 tools/gen_knowledge_link.py
+python3 tools/gen_knowledge_link.py check
+```
+
+Never commit API tokens, owner UUIDs tied to production accounts, database
+passwords, live logs, or database backups.
