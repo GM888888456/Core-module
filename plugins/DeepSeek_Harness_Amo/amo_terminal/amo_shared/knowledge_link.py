@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import threading
+from datetime import datetime, timezone
 import urllib.error
 import urllib.request
 from typing import Any
@@ -52,6 +53,43 @@ def _reset_for_tests() -> None:
 def _module_env(module: str, suffix: str) -> str:
     name = str(module or "terminal").strip().upper().replace("-", "_")
     return "AMO_DATA_%s_%s" % (suffix, name)
+
+
+def _legacy_read_domains(module: str) -> list[str]:
+    raw = str(os.environ.get(_module_env(module, "READ_DOMAINS")) or "").strip()
+    if not raw:
+        values = ["module." + str(module or "terminal").strip().lower()]
+    else:
+        try:
+            parsed = json.loads(raw) if raw.startswith("[") else None
+        except Exception:
+            parsed = None
+        values = parsed if isinstance(parsed, list) else raw.split(",")
+    return list(dict.fromkeys(
+        str(value).strip()[:60] for value in values
+        if isinstance(value, str) and str(value).strip()
+    ))[:30]
+
+
+def _legacy_lifecycle_state(item: dict) -> str:
+    verification = str(item.get("verification") or "").strip().upper()
+    if verification in {"REJECTED", "SUPERSEDED"}:
+        return "SEALED"
+    if verification in {"DISPUTED", "PROPOSED"}:
+        return "QUARANTINED"
+    valid_to = item.get("valid_to")
+    if valid_to:
+        try:
+            value = valid_to if isinstance(valid_to, datetime) else datetime.fromisoformat(
+                str(valid_to).replace("Z", "+00:00")
+            )
+            if value.tzinfo is None:
+                value = value.replace(tzinfo=timezone.utc)
+            if value < datetime.now(timezone.utc):
+                return "STALE"
+        except (TypeError, ValueError):
+            pass
+    return "ACTIVE"
 
 
 def _load_env_file() -> None:
@@ -296,18 +334,50 @@ class KnowledgeLink:
         if not owner_id:
             return {"ok": False, "items": [], "text": "", "reason": "owner_entity_id_missing"}
         try:
-            result = self._request(
-                "POST",
-                "/v1/memory/retrieve",
-                {
-                    "query": str(query or "").strip(),
-                    "owner_entity_id": owner_id,
-                    "scope_type": "PRIVATE",
-                    "limit": max(1, min(int(limit), 50)),
-                },
-            )
-            evidence = (result or {}).get("evidence") or {}
-            abstain = evidence.get("abstain") or {}
+            try:
+                result = self._request(
+                    "POST",
+                    "/v1/memory/retrieve",
+                    {
+                        "query": str(query or "").strip(),
+                        "owner_entity_id": owner_id,
+                        "scope_type": "PRIVATE",
+                        "limit": max(1, min(int(limit), 50)),
+                    },
+                )
+                evidence = (result or {}).get("evidence") or {}
+                abstain = evidence.get("abstain") or {}
+                items = evidence.get("items") or []
+            except _ApiError as exc:
+                if exc.status_code != 404:
+                    raise
+                # Migration-053 production compatibility: old context route still
+                # enforces owner entity IDs, domain scopes and visibility scopes.
+                legacy = self._request(
+                    "POST",
+                    "/v1/context/retrieve",
+                    {
+                        "query": str(query or "").strip(),
+                        "domains": _legacy_read_domains(self.module),
+                        "entity_ids": [owner_id],
+                        "scope_type": "PRIVATE",
+                        "limit": max(1, min(int(limit), 50)),
+                        "include_proposed": False,
+                    },
+                )
+                items = legacy.get("items") or []
+                for item in items:
+                    if isinstance(item, dict):
+                        item["lifecycle_state"] = _legacy_lifecycle_state(item)
+                quarantined_only = bool(items) and all(
+                    isinstance(item, dict) and item.get("lifecycle_state") == "QUARANTINED"
+                    for item in items
+                )
+                abstain = {
+                    "abstain": quarantined_only,
+                    "reason": "all_evidence_disputed" if quarantined_only else "",
+                }
+                evidence = {"items": items, "abstain": abstain}
             _STATE["counters"]["read"] += 1
             if abstain.get("abstain"):
                 return {
