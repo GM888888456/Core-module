@@ -26,6 +26,7 @@ def _load_memory_ops_methods():
     wanted = {
         "_data_platform_write_memory",
         "_data_platform_autonomous_recall",
+        "_map_platform_items",
     }
     methods = [
         node for node in original.body
@@ -47,6 +48,12 @@ def _load_memory_ops_methods():
         except (TypeError, ValueError):
             return default
 
+    def _to_float(value, default=0.0):
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return default
+
     namespace = {
         "__name__": "amo_core.memory_ops_test",
         "__package__": "amo_core",
@@ -54,6 +61,7 @@ def _load_memory_ops_methods():
         "hashlib": hashlib,
         "logger": logging.getLogger("amo-memory-test"),
         "to_int": _to_int,
+        "to_float": _to_float,
         "_AGENT4_LEGACY_FALLBACK": object(),
     }
     exec(compile(module, str(source_path), "exec"), namespace)
@@ -203,3 +211,22 @@ def test_terminal_memory_write_uses_external_gateway_and_stable_source_ref(monke
     assert entry["metadata"]["domain"] == "life_history.education"
     assert entry["metadata"]["life_track"] == "EDUCATION"
     assert entry["metadata"]["event_category"] == "EDUCATION_TRANSITION"
+
+
+
+def test_terminal_preserves_quarantined_lifecycle_label_in_context():
+    items = MemoryOpsMixin._map_platform_items(
+        [{
+            "body": "这条记忆存在争议，不能当成确定事实。",
+            "title": "争议记忆",
+            "verification": "DISPUTED",
+            "epistemic_status": "DISPUTED",
+            "lifecycle_state": "QUARANTINED",
+            "confidence": 0.4,
+            "source_uri": "memory://disputed/1",
+        }],
+        autonomous=True,
+    )
+    assert len(items) == 1
+    assert items[0]["lifecycle_state"] == "QUARANTINED"
+    assert items[0]["content"].startswith("【待核实/存在争议")
