@@ -1,0 +1,2 @@
+# Install with: pip install --target /AstrBot/data/amo_sdk -r requirements-amo-data.txt
+amo-data-client @ git+https://github.com/GM888888456/Module-database.git@main#subdirectory=sdk/python
