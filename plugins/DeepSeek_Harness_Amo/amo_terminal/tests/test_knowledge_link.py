@@ -173,8 +173,8 @@ class LinkCase(unittest.TestCase):
 
     def test_module_credentials_load_from_env_file_even_when_url_is_set(self):
         with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False) as handle:
-            handle.write("AMO_DATA_API_TOKEN_FINANCE=file-finance-token\\n")
-            handle.write("AMO_DATA_OWNER_ENTITY_ID_FINANCE=11111111-1111-4111-8111-111111111111\\n")
+            handle.write("AMO_DATA_API_TOKEN_FINANCE=file-finance-token\n")
+            handle.write("AMO_DATA_OWNER_ENTITY_ID_FINANCE=11111111-1111-4111-8111-111111111111\n")
             path = handle.name
         self.addCleanup(lambda: os.path.exists(path) and os.unlink(path))
         os.environ["AMO_DATA_ENV_FILE"] = path
