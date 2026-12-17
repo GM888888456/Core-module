@@ -120,6 +120,7 @@ class AmoRelationshipPlugin(Star):
             "ok": True,
             "available": bool(link.available()),
             "module": "relationship",
+            "configuration": link.configuration_status(),
             "stats": link.stats(),
         }
 
