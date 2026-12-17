@@ -54,6 +54,23 @@ def _module_env(module: str, suffix: str) -> str:
     return "AMO_DATA_%s_%s" % (suffix, name)
 
 
+def _load_env_file() -> None:
+    """Load missing AMO_DATA_* credentials without overriding process environment."""
+    path = str(os.environ.get("AMO_DATA_ENV_FILE") or "/AstrBot/data/amo_data.env")
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, _, value = line.partition("=")
+                key = key.strip()
+                if key.startswith("AMO_DATA_") and key not in os.environ:
+                    os.environ[key] = value.strip()
+    except OSError:
+        return
+
+
 def _http_json(
     method: str,
     url: str,
@@ -115,6 +132,7 @@ class KnowledgeLink:
         self.logger = logger
 
     def _config(self) -> tuple[str, str, str, float]:
+        _load_env_file()
         base_url = (
             os.environ.get("AMO_DATA_API_URL")
             or os.environ.get("AMO_KNOWLEDGE_API_URL")
