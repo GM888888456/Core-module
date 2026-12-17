@@ -273,6 +273,48 @@ class LinkCase(unittest.TestCase):
         self.assertEqual(result["items"], [])
         self.assertIn("connection refused", result["reason"])
 
+    def test_each_domain_module_uses_its_own_token_owner_and_domain(self):
+        modules = ("finance", "medical", "market", "relationship")
+        for index, module in enumerate(modules, start=1):
+            token_key = "AMO_DATA_API_TOKEN_" + module.upper()
+            owner_key = "AMO_DATA_OWNER_ENTITY_ID_" + module.upper()
+            token = module + "-scoped-token"
+            owner = "00000000-0000-4000-8000-%012d" % index
+            os.environ[token_key] = token
+            os.environ[owner_key] = owner
+            with mock.patch.object(
+                self.shared,
+                "_http_json",
+                return_value={
+                    "request_id": "req-" + module,
+                    "evidence": {
+                        "count": 0,
+                        "items": [],
+                        "abstain": {"abstain": False, "reason": ""},
+                    },
+                },
+            ) as request:
+                result = self.link(module).search("模块记忆验证")
+            self.assertTrue(result["ok"], (module, result))
+            args, kwargs = request.call_args
+            self.assertEqual(args[1], "https://memory.example.test/v1/memory/retrieve")
+            self.assertEqual(kwargs["token"], token)
+            self.assertEqual(kwargs["payload"]["owner_entity_id"], owner)
+            self.assertEqual(kwargs["payload"]["scope_type"], "PRIVATE")
+            self.assertEqual(
+                self.link(module).configuration_status()["missing"], []
+            )
+
+    def test_configuration_status_never_exposes_secret_values(self):
+        status = self.link().configuration_status()
+        self.assertEqual(status["module"], "finance")
+        self.assertTrue(status["api_url_configured"])
+        self.assertTrue(status["module_token_configured"])
+        self.assertTrue(status["owner_entity_configured"])
+        self.assertNotIn("finance-token", repr(status))
+        self.assertNotIn("11111111-1111-4111-8111-111111111111", repr(status))
+
+
     def test_disabled_flag_blocks_writes_and_reads(self):
         os.environ["AMO_KNOWLEDGE_DISABLE"] = "1"
         link = self.link()
