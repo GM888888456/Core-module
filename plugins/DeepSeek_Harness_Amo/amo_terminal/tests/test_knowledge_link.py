@@ -138,6 +138,7 @@ class LinkCase(unittest.TestCase):
                     "title": "供应链融资",
                     "body": "利率和期限需要按合同核验。",
                     "source_uri": "memory://fact/1",
+                    "lifecycle_state": "STALE",
                 }],
                 "abstain": {"abstain": False, "reason": ""},
             },
@@ -148,6 +149,7 @@ class LinkCase(unittest.TestCase):
         self.assertTrue(result["ok"], result)
         self.assertEqual(result["count"], 1)
         self.assertIn("利率和期限", result["text"])
+        self.assertIn("历史记忆：有效期已过", result["text"])
         args, kwargs = request.call_args
         self.assertEqual(args[0], "POST")
         self.assertEqual(args[1], "https://memory.example.test/v1/memory/retrieve")
