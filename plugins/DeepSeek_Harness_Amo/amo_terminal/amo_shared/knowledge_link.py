@@ -1,258 +1,334 @@
 # -*- coding: utf-8 -*-
-"""五个插件共用的知识库客户端（P5）。
+"""五个业务插件共用的 Module-database HTTP 记忆客户端。
 
-**这份是唯一实现**：各插件根目录的 `knowledge_link.py` 只是加载入口（由
-`tools/gen_knowledge_link.py` 生成，缺终端时降级成本地空实现）。
-
-设计约束（对应用户第 2 节的第 4 条）：
-
-- **只开 add**：模块能写自己的 `scope_type=module / scope_id=<模块名>`，
-  `caller` 就是模块名，作用域守卫在 service 层再校验一次——模块越权写全局/别人作用域会被拒。
-- **来源可追**：每次写入都带 `source_type=module_result` + `origin_id` + 模块名。
-- **幂等**：`idempotency_key`（不给就用正文哈希）；进程内 LRU 去重，
-  库里还有 content_hash 去重兜底，重复调用不会堆条目。
-- **有反馈**：返回 `{"ok", "status", "id", "reason"}`，调用方可以记自己的日志；
-  任何异常都不抛出（模块崩了不能反向拖垮终端）。
-- **默认关**：`AMO_KNOWLEDGE_MODULES=1`（或 `AMO_KNOWLEDGE=1` / 插件配置
-  `enable_knowledge_module=true`）才真正写库。
-
-读取（`search`）也在这里，但 P5 只给模块自己用来做「查一下」，不参与聊天注入。
+本文件只通过 Module-database 的认证 HTTP API 读写记忆，不再初始化
+Terminal 私有 SQLite KnowledgeManager。PostgreSQL 凭据只留在数据平台；
+每个插件使用独立 API token 和最小权限域。
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
-import sys
 import threading
+import urllib.error
+import urllib.request
+from typing import Any
 
 __all__ = [
-    "SHIM_VERSION",
-    "KnowledgeLink",
-    "available",
-    "counters",
-    "get_link",
-    "remember",
-    "search",
-    "stats",
+    "SHIM_VERSION", "KnowledgeLink", "available", "counters", "get_link",
+    "remember", "search", "stats",
 ]
 
-SHIM_VERSION = 1
-
-#: 模块结果统一用这个来源类型（enums.KnowledgeSourceType 里有 module_result? 没有就落到 tool）
-SOURCE_TYPE = "tool"
-
+SHIM_VERSION = 2
+SOURCE_TYPE = "PLUGIN_EVENT"
 _SEEN_LIMIT = 512
 _LOCK = threading.RLock()
+_LINKS: dict[tuple[str, int], "KnowledgeLink"] = {}
 _STATE = {
-    "manager": None,
-    "service": None,
-    "engine": None,
-    "broken": False,
     "seen": {},
-    "counters": {"calls": 0, "added": 0, "duplicate": 0, "skipped": 0,
-                 "denied": 0, "error": 0, "disabled": 0},
+    "counters": {
+        "calls": 0, "added": 0, "duplicate": 0, "skipped": 0,
+        "denied": 0, "error": 0, "disabled": 0, "read": 0,
+    },
 }
 
 
-def _terminal_dir() -> str:
-    """找终端插件目录（本文件就在 <终端>/amo_shared/ 下，往上两级）。"""
-    here = os.path.dirname(os.path.abspath(__file__))
-    parent = os.path.dirname(here)
-    if os.path.isdir(os.path.join(parent, "amo_core")):
-        return parent
-    return ""
-
-
-def _import_knowledge():
-    """导入终端的 amo_core.knowledge（按需插 sys.path，只做一次）。"""
-    root = _terminal_dir()
-    if not root:
-        raise RuntimeError("找不到终端插件目录")
-    if root not in sys.path:
-        sys.path.insert(0, root)
-    import amo_core.knowledge as knowledge  # noqa: WPS433 （运行时按需导入）
-
-    return knowledge
-
-
-def _runtime():
-    """进程内单例：一个 manager / service / engine，模块共用。"""
-    with _LOCK:
-        if _STATE["broken"]:
-            return None, None, None
-        if _STATE["engine"] is not None:
-            return _STATE["manager"], _STATE["service"], _STATE["engine"]
-        try:
-            knowledge = _import_knowledge()
-            base_dir = str(os.environ.get("AMO_KNOWLEDGE_BASE") or "")
-            manager = (knowledge.KnowledgeManager(base_dir=base_dir) if base_dir
-                       else knowledge.KnowledgeManager())
-            state = manager.init()
-            if state not in (knowledge.KnowledgeDBState.READY,
-                             knowledge.KnowledgeDBState.DEGRADED):
-                _STATE["broken"] = True
-                _STATE["manager"] = manager
-                return None, None, None
-            service = knowledge.KnowledgeService(manager, caller="terminal")
-            engine = knowledge.LearningEngine(service)
-            _STATE["manager"], _STATE["service"], _STATE["engine"] = manager, service, engine
-            return manager, service, engine
-        except Exception:
-            _STATE["broken"] = True
-            return None, None, None
+class _ApiError(RuntimeError):
+    def __init__(self, status_code: int, detail: Any):
+        self.status_code = status_code
+        self.detail = detail
+        super().__init__("Module-database HTTP %s: %s" % (status_code, detail))
 
 
 def _reset_for_tests() -> None:
-    """只给单测用：清空进程内状态。"""
     with _LOCK:
-        manager = _STATE.get("manager")
-        if manager is not None:
-            try:
-                manager.close()
-            except Exception:
-                pass
-        _STATE.update({"manager": None, "service": None, "engine": None,
-                       "broken": False, "seen": {},
-                       "counters": dict.fromkeys(_STATE["counters"], 0)})
+        _STATE["seen"].clear()
+        for key in _STATE["counters"]:
+            _STATE["counters"][key] = 0
+
+
+def _module_env(module: str, suffix: str) -> str:
+    name = str(module or "terminal").strip().upper().replace("-", "_")
+    return "AMO_DATA_%s_%s" % (suffix, name)
+
+
+def _http_json(
+    method: str,
+    url: str,
+    *,
+    token: str,
+    payload: dict | None = None,
+    timeout: float = 5.0,
+) -> Any:
+    headers = {"Accept": "application/json", "Authorization": "Bearer " + token}
+    data = None
+    if payload is not None:
+        data = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    request = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            raw = response.read()
+            if not raw:
+                return {}
+            return json.loads(raw.decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        raw = exc.read()
+        try:
+            detail = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            detail = raw.decode("utf-8", errors="replace")[:1000]
+        raise _ApiError(exc.code, detail) from exc
+    except Exception as exc:
+        raise RuntimeError("%s: %s" % (type(exc).__name__, exc)) from exc
 
 
 def _enabled(plugin) -> bool:
     if str(os.environ.get("AMO_KNOWLEDGE_DISABLE") or "") == "1":
         return False
-    if str(os.environ.get("AMO_KNOWLEDGE_MODULES") or "") == "1":
-        return True
-    if str(os.environ.get("AMO_KNOWLEDGE") or "") == "1":
-        return True
     try:
-        # 默认开：模块只能写自己的作用域，不会污染全局；关的时候用配置或环境变量。
         value = plugin.cfg_bool("enable_knowledge_module", True)
+        return True if value is None else bool(value)
     except Exception:
-        # 没有配置系统的宿主（单测、非插件环境）：不擅自建库
-        return str(os.environ.get("AMO_KNOWLEDGE") or "") == "1"
-    if value is None:
-        value = True
-    return bool(value)
+        # 独立插件没有该配置项时默认启用；是否真正可用仍由独立 token 决定。
+        return True
 
 
 def _memo_key(text: str, key: str) -> str:
     if key:
-        return "k:" + str(key)[:120]
-    try:
-        from amo_core.knowledge.models import hash_content
-
-        return "h:" + hash_content(text)
-    except Exception:
-        return "t:" + text[:120]
+        return str(key)[:200]
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 class KnowledgeLink:
-    """某个模块的知识库客户端。``module`` 同时是 caller 和作用域。"""
+    """单个插件的外置记忆 API 客户端；module 由服务端 token 权限再次约束。"""
 
     def __init__(self, plugin=None, module: str = "terminal", logger=None):
         self.plugin = plugin
         self.module = str(module or "terminal").strip().lower() or "terminal"
         self.logger = logger
 
-    # ── 状态 ──────────────────────────────────────────────────────
+    def _config(self) -> tuple[str, str, str, float]:
+        base_url = (
+            os.environ.get("AMO_DATA_API_URL")
+            or os.environ.get("AMO_KNOWLEDGE_API_URL")
+            or ""
+        ).strip().rstrip("/")
+        token = (
+            os.environ.get(_module_env(self.module, "API_TOKEN"))
+            or ""
+        ).strip()
+        if not token and str(os.environ.get("AMO_DATA_ALLOW_SHARED_TOKEN") or "") == "1":
+            token = str(os.environ.get("AMO_DATA_API_TOKEN") or "").strip()
+        owner_id = (
+            os.environ.get(_module_env(self.module, "OWNER_ENTITY_ID"))
+            or os.environ.get("AMO_DATA_OWNER_ENTITY_ID")
+            or ""
+        ).strip()
+        try:
+            timeout = max(1.0, min(float(os.environ.get("AMO_DATA_API_TIMEOUT") or 5), 20.0))
+        except (TypeError, ValueError):
+            timeout = 5.0
+        return base_url, token, owner_id, timeout
+
+    def _request(self, method: str, path: str, payload: dict | None = None) -> Any:
+        base_url, token, _owner_id, timeout = self._config()
+        if not base_url:
+            raise RuntimeError("AMO_DATA_API_URL 未配置")
+        if not token:
+            raise RuntimeError("%s 未配置独立 API token" % _module_env(self.module, "API_TOKEN"))
+        return _http_json(
+            method, base_url + path, token=token, payload=payload, timeout=timeout
+        )
+
     def enabled(self) -> bool:
         return _enabled(self.plugin)
 
     def available(self) -> bool:
         if not self.enabled():
             return False
-        manager, service, engine = _runtime()
-        return service is not None
+        base_url, token, owner_id, _timeout = self._config()
+        if not base_url or not token or not owner_id:
+            return False
+        try:
+            result = self._request("GET", "/health/ready")
+            return str((result or {}).get("status") or "").lower() == "ready"
+        except Exception as exc:
+            self._log("记忆库健康检查失败：%s" % exc)
+            return False
 
-    # ── 写 ────────────────────────────────────────────────────────
-    def remember(self, text: str, *, kind: str = "", origin_id: str = "",
-                 idempotency_key: str = "", metadata=None,
-                 source_type: str = SOURCE_TYPE, category: str = "") -> dict:
-        """把一条模块结论写进知识库；返回结果反馈，不抛异常。"""
+    def _log(self, message: str) -> None:
+        if self.logger is not None:
+            try:
+                self.logger.warning("[amo-data] %s" % message)
+            except Exception:
+                pass
+
+    def remember(
+        self,
+        text: str,
+        *,
+        kind: str = "",
+        origin_id: str = "",
+        idempotency_key: str = "",
+        metadata=None,
+        source_type: str = SOURCE_TYPE,
+        category: str = "",
+    ) -> dict:
         _STATE["counters"]["calls"] += 1
         if not self.enabled():
             _STATE["counters"]["disabled"] += 1
-            return {"ok": False, "status": "disabled",
-                    "reason": "模块知识写入未开启（AMO_KNOWLEDGE_MODULES=1）"}
+            return {"ok": False, "status": "disabled", "reason": "module_memory_disabled"}
         body = str(text or "").strip()
         if len(body) < 8:
             _STATE["counters"]["skipped"] += 1
             return {"ok": False, "status": "skipped", "reason": "too_short"}
 
+        base_url, token, owner_id, timeout = self._config()
+        if not base_url or not token or not owner_id:
+            _STATE["counters"]["error"] += 1
+            return {
+                "ok": False, "status": "misconfigured",
+                "reason": "需要配置 AMO_DATA_API_URL、模块独立 token 和 owner entity UUID",
+            }
+
         key = _memo_key(body, idempotency_key)
+        cache_key = (self.module, key)
         with _LOCK:
-            cached = _STATE["seen"].get((self.module, key))
+            cached = _STATE["seen"].get(cache_key)
         if cached:
             _STATE["counters"]["duplicate"] += 1
             return {"ok": True, "status": "duplicate", "id": cached, "cached": True}
 
-        manager, service, engine = _runtime()
-        if engine is None:
-            _STATE["counters"]["error"] += 1
-            return {"ok": False, "status": "unavailable",
-                    "reason": "知识库不可用（初始化失败或未开启）"}
+        normalized_kind = str(kind or "MODULE_RESULT").strip().upper()[:60]
+        allowed_categories = {
+            "IDENTITY", "EDUCATION_TRANSITION", "ACADEMIC_EXPERIENCE", "FRIENDSHIP",
+            "FAMILY", "INTEREST", "SKILL", "WORK", "RELATIONSHIP", "HEALTH",
+            "MILESTONE", "DAILY_LIFE", "OTHER",
+        }
+        normalized_category = str(category or "OTHER").strip().upper()
+        if normalized_category not in allowed_categories:
+            normalized_category = "OTHER"
+        first_line = next((line.strip() for line in body.splitlines() if line.strip()), body)
+        source_ref = str(origin_id or "")
+        if not source_ref:
+            source_ref = "%s:%s:%s" % (self.module, str(source_type or SOURCE_TYPE), key[:120])
+        payload = {
+            "owner_entity_id": owner_id,
+            "memory_type": normalized_kind,
+            "domain": "module." + self.module,
+            "title": first_line[:300],
+            "summary": body[:2000],
+            "content": body[:30000],
+            "event_precision": "UNKNOWN",
+            "clarity": "CLEAR",
+            "importance": 50,
+            "visibility": "PRIVATE",
+            "verification": "UNCONFIRMED",
+            "source_ref": source_ref[:500],
+            "idempotency_key": ("module:" + self.module + ":" + key)[:200],
+            "life_stage": "UNKNOWN",
+            "life_track": "MAJOR_TURNING_POINTS",
+            "event_category": normalized_category,
+        }
         try:
-            result = engine.consider({
-                "content": body,
-                "kind": kind or "module_result",
-                "source_type": source_type,
-                "scope_type": "module",
-                "scope_id": self.module,
-            }, source={"source_type": source_type, "origin_id": str(origin_id or ""),
-                       "name": self.module, "excerpt": body[:500],
-                       "metadata": "{}"},
-                scope_type="module", scope_id=self.module, caller=self.module,
-                category=category)
-        except Exception as exc:
-            _STATE["counters"]["error"] += 1
-            if self.logger is not None:
-                try:
-                    self.logger.debug("[akc] 模块写入失败：%s" % exc)
-                except Exception:
-                    pass
-            return {"ok": False, "status": "error",
-                    "error": "%s: %s" % (type(exc).__name__, exc)}
-
-        status = str(result.get("status") or "error")
-        entry_id = str(result.get("id") or "")
-        if status in ("added", "duplicate", "similar", "attached", "conflict"):
+            result = _http_json(
+                "POST", base_url + "/v1/memories", token=token,
+                payload=payload, timeout=timeout,
+            )
+            entry_id = str((result or {}).get("id") or "")
+            if not entry_id:
+                raise RuntimeError("记忆库写入响应缺少 id")
             with _LOCK:
                 seen = _STATE["seen"]
-                seen[(self.module, key)] = entry_id
+                seen[cache_key] = entry_id
                 while len(seen) > _SEEN_LIMIT:
                     seen.pop(next(iter(seen)))
-            counter = "added" if status == "added" else "duplicate"
-            _STATE["counters"][counter] += 1
-            return {"ok": True, "status": status, "id": entry_id,
-                    "reason": result.get("reason", "")}
-        _STATE["counters"]["skipped"] += 1
-        return {"ok": False, "status": status, "reason": result.get("reason", "")}
-
-    # ── 读 ────────────────────────────────────────────────────────
-    def search(self, query: str, *, limit: int = 5, budget_chars: int = 600) -> dict:
-        manager, service, engine = _runtime()
-        if service is None:
-            return {"ok": False, "items": [], "text": "", "reason": "unavailable"}
-        try:
-            out = service.retrieve(query, caller=self.module, limit=limit,
-                                   budget_chars=budget_chars, log=False)
+            _STATE["counters"]["added"] += 1
+            return {
+                "ok": True, "status": "added", "id": entry_id,
+                "partition": (result or {}).get("partition", "GROWTH"),
+            }
+        except _ApiError as exc:
+            if exc.status_code == 403:
+                _STATE["counters"]["denied"] += 1
+            else:
+                _STATE["counters"]["error"] += 1
+            return {
+                "ok": False,
+                "status": "denied" if exc.status_code == 403 else "error",
+                "reason": str(exc.detail),
+                "http_status": exc.status_code,
+            }
         except Exception as exc:
-            return {"ok": False, "items": [], "text": "",
-                    "reason": "%s: %s" % (type(exc).__name__, exc)}
-        return {"ok": True, "items": out.get("items") or [], "text": out.get("text") or "",
-                "chars": out.get("chars") or 0}
+            _STATE["counters"]["error"] += 1
+            self._log("模块记忆写入失败：%s" % exc)
+            return {"ok": False, "status": "error", "reason": str(exc)}
+
+    def search(self, query: str, *, limit: int = 5, budget_chars: int = 600) -> dict:
+        if not self.enabled():
+            return {"ok": False, "items": [], "text": "", "reason": "module_memory_disabled"}
+        _base, _token, owner_id, _timeout = self._config()
+        if not owner_id:
+            return {"ok": False, "items": [], "text": "", "reason": "owner_entity_id_missing"}
+        try:
+            result = self._request(
+                "POST",
+                "/v1/memory/retrieve",
+                {
+                    "query": str(query or "").strip(),
+                    "owner_entity_id": owner_id,
+                    "scope_type": "PRIVATE",
+                    "limit": max(1, min(int(limit), 50)),
+                },
+            )
+            evidence = (result or {}).get("evidence") or {}
+            items = evidence.get("items") or []
+            rendered = []
+            for item in items:
+                title = str(item.get("title") or "").strip()
+                body = str(item.get("body") or "").strip()
+                if title and body and title != body:
+                    rendered.append(title + "：" + body)
+                elif body or title:
+                    rendered.append(body or title)
+            text = "\n".join(rendered)
+            if budget_chars > 0:
+                text = text[:budget_chars]
+            _STATE["counters"]["read"] += 1
+            return {
+                "ok": True,
+                "items": items,
+                "text": text,
+                "chars": len(text),
+                "count": int(evidence.get("count") or len(items)),
+                "abstain": evidence.get("abstain"),
+                "request_id": result.get("request_id"),
+            }
+        except _ApiError as exc:
+            if exc.status_code == 403:
+                _STATE["counters"]["denied"] += 1
+            else:
+                _STATE["counters"]["error"] += 1
+            return {
+                "ok": False, "items": [], "text": "",
+                "reason": str(exc.detail), "http_status": exc.status_code,
+            }
+        except Exception as exc:
+            _STATE["counters"]["error"] += 1
+            self._log("模块记忆检索失败：%s" % exc)
+            return {"ok": False, "items": [], "text": "", "reason": str(exc)}
 
     def stats(self) -> dict:
-        manager, service, engine = _runtime()
-        if service is None:
-            return {"ok": False, "reason": "unavailable"}
         try:
-            return {"ok": True, "stats": service.stats()}
+            result = self._request("GET", "/v1/memory/health")
+            return {"ok": True, "stats": result, "module": self.module,
+                    "counters": dict(_STATE["counters"])}
         except Exception as exc:
-            return {"ok": False, "reason": str(exc)}
-
-
-# ── 模块级薄封装（shim 转发这些名字） ────────────────────────────
-_LINKS = {}
+            _STATE["counters"]["error"] += 1
+            return {"ok": False, "reason": str(exc), "counters": dict(_STATE["counters"])}
 
 
 def get_link(plugin=None, module: str = "terminal", logger=None) -> KnowledgeLink:
