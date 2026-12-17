@@ -229,6 +229,7 @@ class AmoMedicalPlugin(Star):
             "ok": True,
             "available": bool(link.available()),
             "module": "medical",
+            "configuration": link.configuration_status(),
             "stats": link.stats(),
         }
 
