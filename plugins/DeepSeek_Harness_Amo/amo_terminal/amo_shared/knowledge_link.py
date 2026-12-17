@@ -147,9 +147,20 @@ def _enabled(plugin) -> bool:
         return True
     if str(os.environ.get("AMO_KNOWLEDGE") or "") == "1":
         return True
+    # AstrBot 插件的 config 通常是 dict-like；部分模块没有 cfg_bool 方法。
+    # 必须读取 schema 中的 enable_knowledge_module，否则用户关闭开关也会继续访问远端。
     try:
-        value = plugin.cfg_bool("enable_knowledge_module", True)
-        return True if value is None else bool(value)
+        getter = getattr(plugin, "cfg_bool", None)
+        if callable(getter):
+            value = getter("enable_knowledge_module", True)
+        else:
+            config = getattr(plugin, "config", {}) or {}
+            value = config.get("enable_knowledge_module", True) if hasattr(config, "get") else True
+        if value is None:
+            return True
+        if isinstance(value, str):
+            return value.strip().lower() in {"1", "true", "yes", "on"}
+        return bool(value)
     except Exception:
         # 独立插件没有该配置项时默认启用；是否真正可用仍由独立 token 决定。
         return True
