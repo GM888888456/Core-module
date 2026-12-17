@@ -7,7 +7,6 @@ import importlib.util
 import os
 import unittest
 from types import SimpleNamespace
-from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLUGIN = os.path.dirname(HERE)
@@ -28,7 +27,7 @@ class FakePlugin:
 
 class FakeContext:
     def __init__(self, plugin=None):
-        self.plugin = plugin or FakePlugin()
+        self.plugin = plugin if plugin is not None else FakePlugin()
         self.lookups = []
 
     def get_registered_star(self, name):
