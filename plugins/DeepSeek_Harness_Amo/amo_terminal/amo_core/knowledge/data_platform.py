@@ -29,8 +29,6 @@ def _load_env_file() -> None:
     Only whitelisted AMO_DATA_* keys are copied; the file is chmod 600. This lets
     secrets be injected without rebuilding the bot container.
     """
-    if os.environ.get("AMO_DATA_API_URL"):
-        return
     try:
         with open(_AMO_ENV_FILE, "r", encoding="utf-8") as fh:
             for line in fh:
@@ -87,7 +85,10 @@ class AmoDataGateway:
     def from_env(cls, *, logger=None, client_factory=None, timeout=None):
         _load_env_file()
         try:
-            timeout = float(timeout if timeout is not None else os.environ.get("AMO_DATA_TIMEOUT", "8"))
+            timeout = float(
+                timeout if timeout is not None
+                else os.environ.get("AMO_DATA_API_TIMEOUT", os.environ.get("AMO_DATA_TIMEOUT", "8"))
+            )
         except (TypeError, ValueError):
             timeout = 8.0
         return cls(
