@@ -221,6 +221,7 @@ class AmoFinancePlugin(Star):
             "ok": True,
             "available": bool(link.available()),
             "module": "finance",
+            "configuration": link.configuration_status(),
             "stats": link.stats(),
         }
 
