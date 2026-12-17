@@ -36,6 +36,7 @@ jobs:
         run: |
           PYTHONPATH=plugins/DeepSeek_Harness_Amo/amo_terminal:src python -m pytest -q \
             plugins/DeepSeek_Harness_Amo/amo_terminal/tests/test_knowledge_link.py \
+            plugins/DeepSeek_Harness_Amo/amo_terminal/tests/test_data_platform_gateway.py \
             plugins/DeepSeek_Harness_Amo/amo_terminal/amo_shared/tests/test_shims.py
 
       - name: Count collected tests
