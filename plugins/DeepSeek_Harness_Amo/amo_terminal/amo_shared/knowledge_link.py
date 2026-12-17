@@ -345,6 +345,7 @@ class KnowledgeLink:
                         "limit": max(1, min(int(limit), 50)),
                     },
                 )
+                request_id = (result or {}).get("request_id")
                 evidence = (result or {}).get("evidence") or {}
                 abstain = evidence.get("abstain") or {}
                 items = evidence.get("items") or []
@@ -365,6 +366,7 @@ class KnowledgeLink:
                         "include_proposed": False,
                     },
                 )
+                request_id = legacy.get("request_id")
                 items = legacy.get("items") or []
                 for item in items:
                     if isinstance(item, dict):
@@ -387,7 +389,7 @@ class KnowledgeLink:
                     "chars": 0,
                     "count": 0,
                     "abstain": abstain,
-                    "request_id": result.get("request_id"),
+                    "request_id": request_id,
                 }
             items = evidence.get("items") or []
             rendered = []
@@ -415,7 +417,7 @@ class KnowledgeLink:
                 "chars": len(text),
                 "count": int(evidence.get("count") or len(items)),
                 "abstain": evidence.get("abstain"),
-                "request_id": result.get("request_id"),
+                "request_id": request_id,
             }
         except _ApiError as exc:
             if exc.status_code == 403:
