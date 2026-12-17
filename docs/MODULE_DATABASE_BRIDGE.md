@@ -83,8 +83,11 @@ used by the gateway:
 pip install --target /AstrBot/data/amo_sdk -r requirements-amo-data.txt
 ```
 
-The requirement points to the `sdk/python` package in Module-database. The
-runtime supports Python 3.10 or newer.
+The requirement points to the `sdk/python` package in Module-database; the
+SDK itself supports Python 3.10 or newer. The current Terminal plugin's wider
+`amo_core.knowledge` package uses `enum.StrEnum`, so the AstrBot plugin runtime
+must be Python 3.11 or newer. The pure `src/nucleus` package remains Python
+3.10-compatible.
 
 ## Runtime API flow
 
