@@ -71,6 +71,7 @@ class LinkCase(unittest.TestCase):
                 "AMO_DATA_ENV_FILE",
                 "AMO_DATA_API_TOKEN_FINANCE",
                 "AMO_DATA_OWNER_ENTITY_ID_FINANCE",
+                "AMO_DATA_READ_DOMAINS_FINANCE",
                 "AMO_DATA_API_TOKEN_MEDICAL",
                 "AMO_DATA_OWNER_ENTITY_ID",
                 "AMO_DATA_API_TOKEN",
