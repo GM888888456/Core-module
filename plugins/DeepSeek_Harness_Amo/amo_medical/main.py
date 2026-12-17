@@ -1123,7 +1123,7 @@ class AmoMedicalPlugin(Star):
         return {"code": 1, "message": message}
 
     #: 只接受 POST 的写接口（读接口不套守卫）
-    WRITE_PATHS = frozenset({"/hospital", "/treat", "/fall", "/period", "/endocrine"})
+    WRITE_PATHS = frozenset({"/hospital", "/treat", "/fall", "/period", "/endocrine", "/memory/search", "/memory/remember"})
 
     @staticmethod
     def _guard_has_action() -> bool:
@@ -1168,6 +1168,33 @@ class AmoMedicalPlugin(Star):
             return await handler(*args, **kwargs)
         return wrapper
 
+    async def api_memory_status(self):
+        return self.memory_status()
+
+    async def api_memory_search(self):
+        body = await self._payload()
+        query = str(body.get("query") or body.get("q") or "").strip()
+        if not query:
+            return {"ok": False, "items": [], "text": "", "reason": "query_required"}
+        return await asyncio.to_thread(
+            self.memory_search, query,
+            int(body.get("limit") or 5),
+            int(body.get("budget_chars") or 1200),
+        )
+
+    async def api_memory_remember(self):
+        body = await self._payload()
+        content = str(body.get("content") or body.get("text") or "").strip()
+        if not content:
+            return {"ok": False, "reason": "content_required"}
+        metadata = body.get("metadata") if isinstance(body.get("metadata"), dict) else {}
+        return await asyncio.to_thread(
+            self.memory_remember, content,
+            str(body.get("kind") or "MODULE_RESULT"),
+            str(body.get("origin_id") or ""),
+            metadata,
+        )
+
     def _register_web_apis(self) -> None:
         routes = [
             ("/status", self.api_status, ["GET"]),
@@ -1179,6 +1206,9 @@ class AmoMedicalPlugin(Star):
             ("/medicines", self.api_medicines, ["GET"]),
             ("/period", self.api_period, ["GET", "POST"]),
             ("/endocrine", self.api_endocrine, ["GET", "POST"]),
+            ("/memory/status", self.api_memory_status, ["GET"]),
+            ("/memory/search", self.api_memory_search, ["POST"]),
+            ("/memory/remember", self.api_memory_remember, ["POST"]),
         ]
         for path, handler, methods in routes:
             if path in self.WRITE_PATHS:
