@@ -247,6 +247,33 @@ class AmoRelationshipPlugin(Star):
             return await handler(*args, **kwargs)
         return wrapper
 
+    async def api_memory_status(self):
+        return self.memory_status()
+
+    async def api_memory_search(self):
+        body = await self._read_body()
+        query = str(body.get("query") or body.get("q") or "").strip()
+        if not query:
+            return {"ok": False, "items": [], "text": "", "reason": "query_required"}
+        return await asyncio.to_thread(
+            self.memory_search, query,
+            int(body.get("limit") or 5),
+            int(body.get("budget_chars") or 1200),
+        )
+
+    async def api_memory_remember(self):
+        body = await self._read_body()
+        content = str(body.get("content") or body.get("text") or "").strip()
+        if not content:
+            return {"ok": False, "reason": "content_required"}
+        metadata = body.get("metadata") if isinstance(body.get("metadata"), dict) else {}
+        return await asyncio.to_thread(
+            self.memory_remember, content,
+            str(body.get("kind") or "MODULE_RESULT"),
+            str(body.get("origin_id") or ""),
+            metadata,
+        )
+
     def _register_web_apis(self):
         routes = [
             ("/relationship/snapshot", self.api_relationship_snapshot, ["GET"]),
@@ -260,6 +287,9 @@ class AmoRelationshipPlugin(Star):
             ("/relationship/events", self.api_relationship_events, ["GET"]),
             ("/relationship/event/save", self.api_relationship_event_save, ["POST"]),
             ("/relationship/import-legacy", self.api_relationship_import_legacy, ["POST"]),
+            ("/memory/status", self.api_memory_status, ["GET"]),
+            ("/memory/search", self.api_memory_search, ["POST"]),
+            ("/memory/remember", self.api_memory_remember, ["POST"]),
         ]
         for path, handler, methods in routes:
             if methods == ["POST"]:
