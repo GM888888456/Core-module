@@ -81,6 +81,58 @@ class AmoMarketPlugin(Star):
                                                           "%s %d" % (k, v)
                                                           for k, v in counts().items())))
 
+    # ---------- Module-database 长期记忆接口 ----------
+
+    def _knowledge_memory_link(self):
+        """获取本模块独立命名空间的记忆客户端；连接失败不影响业务模块启动。"""
+        link = getattr(self, "_amo_knowledge_memory_link", None)
+        if link is not None:
+            return link
+        try:
+            from .knowledge_link import get_link
+        except Exception:
+            try:
+                from knowledge_link import get_link
+            except Exception as exc:
+                logger.warning("[amo_market] 记忆客户端不可用: %s", exc)
+                return None
+        try:
+            link = get_link(self, module="market", logger=logger)
+            self._amo_knowledge_memory_link = link
+            return link
+        except Exception as exc:
+            logger.warning("[amo_market] 记忆客户端初始化失败: %s", exc)
+            return None
+
+    def memory_search(self, query: str, limit: int = 5, budget_chars: int = 1200) -> dict:
+        """从 Module-database 读取本模块可见的长期记忆。"""
+        link = self._knowledge_memory_link()
+        if link is None:
+            return {"ok": False, "items": [], "text": "", "reason": "memory_client_unavailable"}
+        return link.search(query, limit=limit, budget_chars=budget_chars)
+
+    def memory_remember(self, content: str, kind: str = "MODULE_RESULT",
+                        origin_id: str = "", metadata: dict | None = None) -> dict:
+        """将本模块产生的可长期复用信息写入 module.market 域。"""
+        link = self._knowledge_memory_link()
+        if link is None:
+            return {"ok": False, "reason": "memory_client_unavailable"}
+        return link.remember(
+            content, kind=kind, origin_id=origin_id, metadata=metadata or {},
+        )
+
+    def memory_status(self) -> dict:
+        """返回真实远端状态；不会把本地缓存误报成数据库已连接。"""
+        link = self._knowledge_memory_link()
+        if link is None:
+            return {"ok": False, "available": False, "reason": "memory_client_unavailable"}
+        return {
+            "ok": True,
+            "available": bool(link.available()),
+            "module": "market",
+            "stats": link.stats(),
+        }
+
     # ---------- 给别的插件/终端用 ----------
 
     def _companion(self):
