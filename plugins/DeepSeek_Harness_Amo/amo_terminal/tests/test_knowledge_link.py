@@ -79,6 +79,7 @@ class LinkCase(unittest.TestCase):
             )
         }
         os.environ["AMO_DATA_API_URL"] = "https://memory.example.test"
+        os.environ.pop("AMO_DATA_ENV_FILE", None)
         os.environ["AMO_DATA_API_TOKEN_FINANCE"] = "finance-token"
         os.environ["AMO_DATA_OWNER_ENTITY_ID_FINANCE"] = "11111111-1111-4111-8111-111111111111"
         os.environ.pop("AMO_DATA_API_TOKEN", None)
