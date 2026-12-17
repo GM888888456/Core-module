@@ -6,6 +6,7 @@ from __future__ import annotations
 import importlib.util
 import os
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -67,6 +68,7 @@ class LinkCase(unittest.TestCase):
             key: os.environ.get(key)
             for key in (
                 "AMO_DATA_API_URL",
+                "AMO_DATA_ENV_FILE",
                 "AMO_DATA_API_TOKEN_FINANCE",
                 "AMO_DATA_OWNER_ENTITY_ID_FINANCE",
                 "AMO_DATA_API_TOKEN_MEDICAL",
@@ -168,6 +170,20 @@ class LinkCase(unittest.TestCase):
         with mock.patch.object(self.shared, "_http_json", return_value={"status": "ready"}) as request:
             self.assertTrue(self.link().available())
         self.assertEqual(request.call_args.kwargs["token"], "shared-token")
+
+    def test_module_credentials_load_from_env_file_even_when_url_is_set(self):
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False) as handle:
+            handle.write("AMO_DATA_API_TOKEN_FINANCE=file-finance-token\\n")
+            handle.write("AMO_DATA_OWNER_ENTITY_ID_FINANCE=11111111-1111-4111-8111-111111111111\\n")
+            path = handle.name
+        self.addCleanup(lambda: os.path.exists(path) and os.unlink(path))
+        os.environ["AMO_DATA_ENV_FILE"] = path
+        os.environ["AMO_DATA_API_URL"] = "https://memory.example.test"
+        os.environ.pop("AMO_DATA_API_TOKEN_FINANCE", None)
+        os.environ.pop("AMO_DATA_OWNER_ENTITY_ID_FINANCE", None)
+        with mock.patch.object(self.shared, "_http_json", return_value={"status": "ready"}) as request:
+            self.assertTrue(self.link().available())
+        self.assertEqual(request.call_args.kwargs["token"], "file-finance-token")
 
     def test_duplicate_is_idempotent_within_process(self):
         response = {"id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "partition": "GROWTH"}
