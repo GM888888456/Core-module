@@ -111,6 +111,61 @@ class TestDedupKey(unittest.TestCase):
 # ---------------------------------------------------------------------------
 
 
+class TestEventClientCredentials(unittest.TestCase):
+    def test_scoped_terminal_token_preferred_over_legacy_shared_token(self):
+        old_scoped = os.environ.get("AMO_DATA_API_TOKEN_TERMINAL")
+        old_shared = os.environ.get("AMO_DATA_API_TOKEN")
+        try:
+            os.environ["AMO_DATA_API_TOKEN_TERMINAL"] = "terminal-scoped"
+            os.environ["AMO_DATA_API_TOKEN"] = "legacy-shared"
+            self.assertEqual(EC.api_token(), "terminal-scoped")
+            os.environ.pop("AMO_DATA_API_TOKEN_TERMINAL", None)
+            self.assertEqual(EC.api_token(), "legacy-shared")
+        finally:
+            if old_scoped is None:
+                os.environ.pop("AMO_DATA_API_TOKEN_TERMINAL", None)
+            else:
+                os.environ["AMO_DATA_API_TOKEN_TERMINAL"] = old_scoped
+            if old_shared is None:
+                os.environ.pop("AMO_DATA_API_TOKEN", None)
+            else:
+                os.environ["AMO_DATA_API_TOKEN"] = old_shared
+
+    def test_env_file_token_is_loaded_even_when_api_url_is_preconfigured(self):
+        import tempfile
+
+        old_files = EC._AMO_ENV_FILES
+        old_url = os.environ.get("AMO_DATA_API_URL")
+        old_token = os.environ.get("AMO_DATA_API_TOKEN_TERMINAL")
+        with tempfile.NamedTemporaryFile(
+            "w", suffix=".env", delete=False, encoding="utf-8"
+        ) as fh:
+            fh.write("AMO_DATA_API_TOKEN_TERMINAL=from-env-file\\n")
+            tmp_path = fh.name
+        try:
+            os.environ["AMO_DATA_API_URL"] = "https://api.example.test"
+            os.environ.pop("AMO_DATA_API_TOKEN_TERMINAL", None)
+            EC._AMO_ENV_FILES = (tmp_path,)
+            EC._load_env_file()
+            self.assertEqual(
+                os.environ.get("AMO_DATA_API_TOKEN_TERMINAL"), "from-env-file"
+            )
+        finally:
+            EC._AMO_ENV_FILES = old_files
+            if old_url is None:
+                os.environ.pop("AMO_DATA_API_URL", None)
+            else:
+                os.environ["AMO_DATA_API_URL"] = old_url
+            if old_token is None:
+                os.environ.pop("AMO_DATA_API_TOKEN_TERMINAL", None)
+            else:
+                os.environ["AMO_DATA_API_TOKEN_TERMINAL"] = old_token
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+
+
 class TestRequestBuilding(unittest.TestCase):
     def test_event_request_shape_matches_platform_contract(self):
         req = EC.build_event_request(
