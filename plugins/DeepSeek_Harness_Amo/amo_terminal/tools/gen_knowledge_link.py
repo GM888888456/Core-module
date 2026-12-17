@@ -22,11 +22,11 @@ import time
 
 PLUGINS_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TARGETS = (
-    "DeepSeek_Harness_Amo_Terminal",
-    "DeepSeek_Harness_Amo_Finance",
-    "DeepSeek_Harness_Amo_Medical",
-    "DeepSeek_Harness_Amo_Market",
-    "DeepSeek_Harness_Amo_Image",
+    "amo_terminal",
+    "amo_finance",
+    "amo_medical",
+    "amo_market",
+    "amo_relationship",
 )
 FILE_NAME = "knowledge_link.py"
 
@@ -51,7 +51,7 @@ import sys as _sys
 _LOG = _logging.getLogger(__name__)
 
 #: 期望的公共实现版本：低于这个数就当「过旧」，降级
-NEED = 1
+NEED = 2
 #: 加载成功后必须存在的名字
 PUBLIC = ('SHIM_VERSION', 'KnowledgeLink', 'available', 'counters',
           'get_link', 'remember', 'search', 'stats')

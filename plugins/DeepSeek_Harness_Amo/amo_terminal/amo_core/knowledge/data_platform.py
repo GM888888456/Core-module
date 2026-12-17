@@ -20,7 +20,7 @@ from uuid import UUID
 
 # Fixed locations inside the AstrBot container (host /data/astrbot is mounted here).
 _AMO_SDK_PATH = "/AstrBot/data/amo_sdk"
-_AMO_ENV_FILE = "/AstrBot/data/amo_data.env"
+_AMO_ENV_FILE = os.environ.get("AMO_DATA_ENV_FILE", "/AstrBot/data/amo_data.env")
 
 
 def _load_env_file() -> None:
@@ -29,8 +29,6 @@ def _load_env_file() -> None:
     Only whitelisted AMO_DATA_* keys are copied; the file is chmod 600. This lets
     secrets be injected without rebuilding the bot container.
     """
-    if os.environ.get("AMO_DATA_API_URL"):
-        return
     try:
         with open(_AMO_ENV_FILE, "r", encoding="utf-8") as fh:
             for line in fh:
@@ -87,13 +85,18 @@ class AmoDataGateway:
     def from_env(cls, *, logger=None, client_factory=None, timeout=None):
         _load_env_file()
         try:
-            timeout = float(timeout if timeout is not None else os.environ.get("AMO_DATA_TIMEOUT", "8"))
+            timeout = float(
+                timeout if timeout is not None
+                else os.environ.get("AMO_DATA_API_TIMEOUT", os.environ.get("AMO_DATA_TIMEOUT", "8"))
+            )
         except (TypeError, ValueError):
             timeout = 8.0
         return cls(
             os.environ.get("AMO_DATA_API_URL", ""),
-            os.environ.get("AMO_DATA_API_TOKEN", ""),
-            os.environ.get("AMO_DATA_OWNER_ENTITY_ID", ""),
+            os.environ.get("AMO_DATA_API_TOKEN_TERMINAL")
+            or os.environ.get("AMO_DATA_API_TOKEN", ""),
+            os.environ.get("AMO_DATA_OWNER_ENTITY_ID_TERMINAL")
+            or os.environ.get("AMO_DATA_OWNER_ENTITY_ID", ""),
             timeout=timeout,
             client_factory=client_factory,
             logger=logger,
@@ -112,7 +115,7 @@ class AmoDataGateway:
             from amo_data_client import AmoDataClient
         except ImportError as exc:
             raise RuntimeError(
-                "Amo data SDK is not installed; install requirements-amo-data.txt"
+                "Amo data SDK is not installed; run pip install --target /AstrBot/data/amo_sdk -r requirements-amo-data.txt from the Terminal plugin directory"
             ) from exc
         return AmoDataClient(self.base_url, self.token, timeout=self.timeout)
 

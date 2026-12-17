@@ -142,5 +142,11 @@
     "default": "ths",
     "description": "行情源：ths=同花顺（A 股），tencent=腾讯（港美股仍走腾讯）",
     "hint": "同花顺拿不到时自动退回腾讯，不编价格。"
+  },
+  "enable_knowledge_module": {
+    "type": "bool",
+    "description": "启用外置 Module-database 记忆读写",
+    "default": true,
+    "hint": "通过统一 knowledge_link 访问外置 Module-database；需配置本模块独立 API token、API 地址和 owner entity UUID。写入仅进入本模块 module.<模块名> 域，读取受服务端域权限与 owner 锚点约束。"
   }
 }

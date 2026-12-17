@@ -67,6 +67,10 @@ class MemoryOpsMixin:
                 return False
         except Exception:
             pass
+        # 外置 Module-database 是长期记忆主库；本地 MemoryHub 只作低延迟缓存/回退。
+        remote_written = await self._data_platform_write_memory(
+            uid, content, kind, tier, scope, group_id, metadata=metadata,
+        )
         hub = self._memory_hub()
         level = to_int(tier, 1)
         importance = 0.75 if level >= 2 else (0.55 if level == 1 else 0.35)
@@ -74,16 +78,15 @@ class MemoryOpsMixin:
             try:
                 result = await hub.remember(str(uid), content, str(kind or "fact"), importance, scope, group_id)
             except Exception as exc:
-                logger.warning("[amo] 记忆写入异常: %s" % exc)
+                logger.warning("[amo] 本地记忆缓存写入异常: %s" % exc)
                 result = {"ok": False}
             if isinstance(result, dict) and result.get("ok"):
                 self._memory_committed(uid, content)
                 self._knowledge_observe(uid, content, kind, scope, group_id, metadata=metadata)
                 return True
             logger.warning(
-                "[amo] 记忆没写进去（%s）: %s" % ((result or {}).get("reason", "?"), str(content)[:40])
+                "[amo] 本地记忆缓存未写入（%s）: %s" % ((result or {}).get("reason", "?"), str(content)[:40])
             )
-            return False
         if self._data_mem() is not None:
             try:
                 result = await self._data_memory_write(uid, content, kind, tier, scope, group_id)
@@ -93,7 +96,95 @@ class MemoryOpsMixin:
                 self._memory_committed(uid, content)
                 self._knowledge_observe(uid, content, kind, scope, group_id, metadata=metadata)
                 return True
+        if remote_written:
+            self._memory_committed(uid, content)
+            self._knowledge_observe(uid, content, kind, scope, group_id, metadata=metadata)
+            return True
         return False
+
+    async def _data_platform_write_memory(
+        self, uid, content, kind="fact", tier=1, scope="private", group_id="", metadata=None
+    ):
+        """把成功筛选的长期记忆写入 PostgreSQL 主库；本地存储不再是唯一副本。"""
+        try:
+            from .knowledge.data_platform import AmoDataGateway
+
+            gateway = AmoDataGateway.from_env(logger=logger, timeout=1.2)
+            if not gateway.enabled:
+                return False
+            body = str(content or "").strip()
+            if not body:
+                return False
+            meta = dict(metadata) if isinstance(metadata, dict) else {}
+            kind_key = str(kind or "fact").strip().lower()
+            domain_map = {
+                "health": "life_history.health",
+                "medical": "life_history.health",
+                "education": "life_history.education",
+                "school": "life_history.education",
+                "relationship": "life_history.relationships",
+                "family": "life_history.family",
+                "career": "life_history.career",
+                "work": "life_history.career",
+                "skill": "life_history.skills",
+                "interest": "life_history.interests",
+                "friendship": "life_history.friendships",
+            }
+            domain = str(meta.get("domain") or domain_map.get(kind_key) or "life_history.daily_life")
+            category_map = {
+                "health": ("HEALTH_DEVELOPMENT", "HEALTH"),
+                "medical": ("HEALTH_DEVELOPMENT", "HEALTH"),
+                "education": ("EDUCATION", "EDUCATION_TRANSITION"),
+                "school": ("EDUCATION", "EDUCATION_TRANSITION"),
+                "relationship": ("RELATIONSHIPS", "RELATIONSHIP"),
+                "family": ("FAMILY_HOME", "FAMILY"),
+                "career": ("WORK_INDEPENDENCE", "WORK"),
+                "work": ("WORK_INDEPENDENCE", "WORK"),
+                "skill": ("INTERESTS_SKILLS", "SKILL"),
+                "interest": ("INTERESTS_SKILLS", "INTEREST"),
+                "friendship": ("FRIENDS_SOCIAL", "FRIENDSHIP"),
+            }
+            life_track, event_category = category_map.get(
+                kind_key, ("DAILY_LIFE", "DAILY_LIFE")
+            )
+            meta.setdefault("domain", domain)
+            meta.setdefault("memory_type", str(kind or "fact")[:60])
+            meta.setdefault("importance", 75 if to_int(tier, 1) >= 2 else (55 if to_int(tier, 1) == 1 else 35))
+            meta.setdefault("life_track", life_track)
+            meta.setdefault("event_category", event_category)
+            meta.setdefault("clarity", "CLEAR")
+            meta.setdefault("visibility", "RELATIONSHIP" if str(scope).lower() == "private" else "GROUP")
+            entry = {
+                "content": body,
+                "category": domain,
+                "title": str(meta.get("title") or body.splitlines()[0])[:300],
+                "summary": str(meta.get("summary") or body[:500])[:2000],
+                "status": "active",
+                "verification_level": str(meta.get("verification_level") or "UNCONFIRMED"),
+                "confidence": meta.get("confidence", 0.65),
+                "metadata": meta,
+            }
+            stable_material = "\\0".join((
+                str(uid or ""), str(scope or "private"), str(group_id or ""),
+                str(kind or "fact"), body,
+            ))
+            stable_ref = "terminal:memory:" + hashlib.sha256(
+                stable_material.encode("utf-8")
+            ).hexdigest()
+            scope_entity_id = str(group_id or "") if str(scope).lower() == "group" else str(uid or "")
+            result = await asyncio.wait_for(
+                gateway.create_memory(
+                    entry,
+                    scope_type=str(scope or "private"),
+                    source_ref=stable_ref,
+                    scope_entity_id=scope_entity_id,
+                ),
+                timeout=1.8,
+            )
+            return bool(isinstance(result, dict) and (result.get("id") or result.get("ok")))
+        except Exception as exc:
+            logger.debug("[amo] 外置长期记忆写入失败（保留本地缓存）: %s" % exc)
+            return False
 
     def _knowledge_observe(self, uid, content, kind="fact", scope="private", group_id="",
                            screener="", metadata=None):
@@ -231,11 +322,18 @@ class MemoryOpsMixin:
                 "limit": max(1, min(12, to_int(limit, 6))),
             }
             if scope == "group":
-                # 新路由以 owner_entity_id 作群锚点（须为 UUID）；解析失败按无证据处理。
+                # 群聊以已注册的群实体 UUID 作锚点；解析失败按无证据处理。
                 try:
                     payload["owner_entity_id"] = gateway._resolve_group_entity_id(group_id)
                 except Exception:
                     return []
+            else:
+                # PRIVATE 必须锚定唯一 owner；不能把空 owner 交给服务端做全域召回。
+                owner_entity_id = str(getattr(gateway, "owner_entity_id", "") or "").strip()
+                if not owner_entity_id:
+                    logger.warning("[amo] 私有记忆召回跳过：AMO_DATA_OWNER_ENTITY_ID 未配置")
+                    return []
+                payload["owner_entity_id"] = owner_entity_id
             try:
                 async with gateway._client() as client:
                     result = await asyncio.wait_for(

@@ -71,11 +71,23 @@ class DataBridgeMixin:
             return False
         return getattr(plugin, "mem", None) is not None or getattr(plugin, "store", None) is not None
 
+    def _data_platform_configured(self):
+        """Module-database 的配置是否完整；不把配置存在误报成网络健康。"""
+        try:
+            from .knowledge.data_platform import AmoDataGateway
+            return bool(AmoDataGateway.from_env(logger=logger, timeout=1.2).enabled)
+        except Exception:
+            return False
+
     def _note_data_missing(self):
         """第一次没找到数据插件：记一次日志，并在 60 秒后再确认一次（只提醒一次）。"""
         if not self._data_missing_logged:
             self._data_missing_logged = True
-            logger.debug("[amo] 未检测到数据插件 Astr_Amo_data，继续用本地库（装好后面板数据为空是正常的）")
+            logger.debug(
+                "[amo] 未检测到旧版 Astr_Amo_data 插件；本地画像/缓存同步跳过，"
+                "Module-database 配置状态=%s"
+                % ("已配置" if self._data_platform_configured() else "未配置")
+            )
         if not self._data_warn_scheduled:
             self._data_warn_scheduled = True
             self._spawn(self._warn_data_missing_later())
@@ -86,11 +98,12 @@ class DataBridgeMixin:
             await asyncio.sleep(max(1.0, float(delay)))
         except asyncio.CancelledError:
             return
-        if not self._running or self._data_synced or self._data_connected():
+        if (not self._running or self._data_synced or self._data_connected()
+                or self._data_platform_configured()):
             return
         logger.warning(
-            "[amo] 数据插件未连接：去「插件」页看 Astr_Amo_data 是不是被停用/加载报错；"
-            "装好后 5 分钟内会自动接上，不用重启"
+            "[amo] 记忆数据源未配置：请检查 Module-database 的 AMO_DATA_API_URL、"
+            "模块 token、owner entity UUID；旧版 Astr_Amo_data 仅负责兼容画像/缓存同步"
         )
 
     def _data_bot_id(self):

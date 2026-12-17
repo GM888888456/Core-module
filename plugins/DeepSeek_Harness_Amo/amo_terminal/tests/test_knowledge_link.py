@@ -1,11 +1,10 @@
 # -*- coding: utf-8 -*-
-"""AKC P5 · 五插件客户端测试：同一实现、作用域、幂等、反馈、失败不外溢。"""
+"""五插件统一外置记忆 API 客户端测试。"""
 
 from __future__ import annotations
 
 import importlib.util
 import os
-import shutil
 import sys
 import tempfile
 import unittest
@@ -14,21 +13,14 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLUGIN = os.path.dirname(HERE)
 PLUGINS_ROOT = os.path.dirname(PLUGIN)
-if PLUGIN not in sys.path:
-    sys.path.insert(0, PLUGIN)
-
-from amo_core.knowledge import KnowledgeManager, new_source_row  # noqa: E402
 
 SHIM_PLUGINS = (
-    "DeepSeek_Harness_Amo_Terminal",
-    "DeepSeek_Harness_Amo_Finance",
-    "DeepSeek_Harness_Amo_Medical",
-    "DeepSeek_Harness_Amo_Market",
-    "DeepSeek_Harness_Amo_Image",
+    "amo_terminal",
+    "amo_finance",
+    "amo_medical",
+    "amo_market",
+    "amo_relationship",
 )
-
-FINANCE_FACT = "对公贷款利率按 LPR 上浮，供应链融资 3.45% 起，期限不超过 1 年"
-MEDICAL_FACT = "门诊挂号费 50 元，专家号 300 元，医保报销比例 70%"
 
 
 def load_shim(plugin, name=None):
@@ -56,7 +48,7 @@ def shared_module():
 
 
 class ShimTest(unittest.TestCase):
-    def test_all_five_load_the_same_implementation(self):
+    def test_all_five_load_the_same_external_api_implementation(self):
         modules = [load_shim(plugin) for plugin in SHIM_PLUGINS]
         for module in modules:
             self.assertEqual(getattr(module, "SHIM_SOURCE", ""), "shared",
@@ -64,23 +56,39 @@ class ShimTest(unittest.TestCase):
         for module in modules[1:]:
             self.assertIs(module.KnowledgeLink, modules[0].KnowledgeLink)
             self.assertIs(module.remember, modules[0].remember)
-        self.assertTrue(hasattr(modules[0], "counters"))
+        self.assertEqual(shared_module().SHIM_VERSION, 2)
 
 
 class LinkCase(unittest.TestCase):
     def setUp(self):
-        self.root = tempfile.mkdtemp(prefix="amo-akc-link-")
-        self.addCleanup(shutil.rmtree, self.root, True)
-        self.shim = load_shim("DeepSeek_Harness_Amo_Terminal")
-        shared_module()._reset_for_tests()
-        self.addCleanup(lambda: shared_module() and shared_module()._reset_for_tests())
-        self._env = {key: os.environ.get(key) for key in
-                     ("AMO_KNOWLEDGE", "AMO_KNOWLEDGE_MODULES", "AMO_KNOWLEDGE_BASE",
-                      "AMO_KNOWLEDGE_DISABLE")}
-        os.environ["AMO_KNOWLEDGE_MODULES"] = "1"
-        os.environ["AMO_KNOWLEDGE_BASE"] = self.root
+        self.shim = load_shim("amo_terminal")
+        self.shared = shared_module()
+        self.shared._reset_for_tests()
+        self._env = {
+            key: os.environ.get(key)
+            for key in (
+                "AMO_DATA_API_URL",
+                "AMO_DATA_ENV_FILE",
+                "AMO_DATA_API_TOKEN_FINANCE",
+                "AMO_DATA_OWNER_ENTITY_ID_FINANCE",
+                "AMO_DATA_API_TOKEN_MEDICAL",
+                "AMO_DATA_OWNER_ENTITY_ID",
+                "AMO_DATA_API_TOKEN",
+                "AMO_DATA_ALLOW_SHARED_TOKEN",
+                "AMO_KNOWLEDGE_DISABLE",
+            )
+        }
+        os.environ["AMO_DATA_API_URL"] = "https://memory.example.test"
+        os.environ.pop("AMO_DATA_ENV_FILE", None)
+        os.environ["AMO_DATA_API_TOKEN_FINANCE"] = "finance-token"
+        os.environ["AMO_DATA_OWNER_ENTITY_ID_FINANCE"] = "11111111-1111-4111-8111-111111111111"
+        os.environ.pop("AMO_DATA_API_TOKEN", None)
+        os.environ.pop("AMO_DATA_ALLOW_SHARED_TOKEN", None)
         os.environ.pop("AMO_KNOWLEDGE_DISABLE", None)
         self.addCleanup(self._restore_env)
+
+    def tearDown(self):
+        self.shared._reset_for_tests()
 
     def _restore_env(self):
         for key, value in self._env.items():
@@ -89,84 +97,117 @@ class LinkCase(unittest.TestCase):
             else:
                 os.environ[key] = value
 
-    def link(self, module):
+    def link(self, module="finance"):
         return self.shim.get_link(module=module)
 
-    def entries(self):
-        manager = KnowledgeManager(base_dir=self.root)
-        self.addCleanup(manager.close)
-        self.assertEqual(manager.init().value, "ready", manager.errors)
-        return manager
+    def test_remember_writes_to_canonical_memory_api_with_owner_and_domain(self):
+        with mock.patch.object(
+            self.shared,
+            "_http_json",
+            return_value={
+                "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                "partition": "GROWTH",
+            },
+        ) as request:
+            result = self.link().remember(
+                "供应链融资利率应按合同期限和风险等级核验。",
+                origin_id="finance:rate-card:2026",
+                idempotency_key="finance-rate-card-2026",
+                kind="finance_reference",
+            )
 
-
-class RememberTest(LinkCase):
-    def test_module_writes_its_own_scope_with_source(self):
-        result = self.link("finance").remember(FINANCE_FACT, origin_id="rate-card-1",
-                                               idempotency_key="rate-2026-12")
         self.assertTrue(result["ok"], result)
         self.assertEqual(result["status"], "added")
+        args, kwargs = request.call_args
+        self.assertEqual(args[0], "POST")
+        self.assertEqual(args[1], "https://memory.example.test/v1/memories")
+        self.assertEqual(kwargs["token"], "finance-token")
+        payload = kwargs["payload"]
+        self.assertEqual(payload["owner_entity_id"], "11111111-1111-4111-8111-111111111111")
+        self.assertEqual(payload["domain"], "module.finance")
+        self.assertEqual(payload["visibility"], "PRIVATE")
+        self.assertEqual(payload["verification"], "UNCONFIRMED")
+        self.assertEqual(payload["source_ref"], "finance:rate-card:2026")
 
-        manager = self.entries()
-        row = manager.db.fetchone("SELECT * FROM knowledge_entries WHERE id = ?",
-                                  (result["id"],))
-        self.assertEqual(row["scope_type"], "module")
-        self.assertEqual(row["scope_id"], "finance")
-        sources = manager.db.fetchall(
-            "SELECT * FROM knowledge_sources WHERE knowledge_id = ?", (result["id"],))
-        self.assertEqual(len(sources), 1)
-        self.assertEqual(sources[0]["origin_id"], "rate-card-1")
+    def test_search_calls_owner_scoped_autonomous_retrieval(self):
+        response = {
+            "request_id": "req-1",
+            "evidence": {
+                "count": 1,
+                "items": [{
+                    "title": "供应链融资",
+                    "body": "利率和期限需要按合同核验。",
+                    "source_uri": "memory://fact/1",
+                }],
+                "abstain": {"abstain": False, "reason": ""},
+            },
+        }
+        with mock.patch.object(self.shared, "_http_json", return_value=response) as request:
+            result = self.link().search("供应链融资利率", limit=4, budget_chars=300)
 
-    def test_second_call_is_idempotent(self):
-        first = self.link("finance").remember(FINANCE_FACT, idempotency_key="same-key")
-        second = self.link("finance").remember(FINANCE_FACT, idempotency_key="same-key")
-        self.assertTrue(second["ok"])
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["count"], 1)
+        self.assertIn("利率和期限", result["text"])
+        args, kwargs = request.call_args
+        self.assertEqual(args[0], "POST")
+        self.assertEqual(args[1], "https://memory.example.test/v1/memory/retrieve")
+        self.assertEqual(kwargs["payload"]["owner_entity_id"],
+                         "11111111-1111-4111-8111-111111111111")
+        self.assertEqual(kwargs["payload"]["scope_type"], "PRIVATE")
+        self.assertEqual(kwargs["payload"]["limit"], 4)
+
+    def test_module_token_is_required_by_default(self):
+        os.environ.pop("AMO_DATA_API_TOKEN_FINANCE", None)
+        os.environ["AMO_DATA_API_TOKEN"] = "shared-token"
+        link = self.link()
+        self.assertFalse(link.available())
+        result = link.remember("一条足够长的模块记忆内容。")
+        self.assertEqual(result["status"], "misconfigured")
+
+    def test_shared_token_requires_explicit_opt_in(self):
+        os.environ.pop("AMO_DATA_API_TOKEN_FINANCE", None)
+        os.environ["AMO_DATA_API_TOKEN"] = "shared-token"
+        os.environ["AMO_DATA_ALLOW_SHARED_TOKEN"] = "1"
+        with mock.patch.object(self.shared, "_http_json", return_value={"status": "ready"}) as request:
+            self.assertTrue(self.link().available())
+        self.assertEqual(request.call_args.kwargs["token"], "shared-token")
+
+    def test_module_credentials_load_from_env_file_even_when_url_is_set(self):
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False) as handle:
+            handle.write("AMO_DATA_API_TOKEN_FINANCE=file-finance-token\n")
+            handle.write("AMO_DATA_OWNER_ENTITY_ID_FINANCE=11111111-1111-4111-8111-111111111111\n")
+            path = handle.name
+        self.addCleanup(lambda: os.path.exists(path) and os.unlink(path))
+        os.environ["AMO_DATA_ENV_FILE"] = path
+        os.environ["AMO_DATA_API_URL"] = "https://memory.example.test"
+        os.environ.pop("AMO_DATA_API_TOKEN_FINANCE", None)
+        os.environ.pop("AMO_DATA_OWNER_ENTITY_ID_FINANCE", None)
+        with mock.patch.object(self.shared, "_http_json", return_value={"status": "ready"}) as request:
+            self.assertTrue(self.link().available())
+        self.assertEqual(request.call_args.kwargs["token"], "file-finance-token")
+
+    def test_duplicate_is_idempotent_within_process(self):
+        response = {"id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "partition": "GROWTH"}
+        with mock.patch.object(self.shared, "_http_json", return_value=response) as request:
+            first = self.link().remember("这是一条用于验证幂等写入的模块记忆。", idempotency_key="same-key")
+            second = self.link().remember("这是一条用于验证幂等写入的模块记忆。", idempotency_key="same-key")
+        self.assertTrue(first["ok"])
         self.assertEqual(second["status"], "duplicate")
-        self.assertEqual(second["id"], first["id"])
-        self.assertEqual(self.entries().db.count("knowledge_entries"), 1)
+        self.assertEqual(request.call_count, 1)
 
-    def test_short_text_is_refused_with_reason(self):
-        result = self.link("finance").remember("好的")
+    def test_api_failure_is_returned_without_crashing_plugin(self):
+        with mock.patch.object(self.shared, "_http_json", side_effect=RuntimeError("connection refused")):
+            result = self.link().search("查询记忆")
         self.assertFalse(result["ok"])
-        self.assertEqual(result["status"], "skipped")
-        self.assertEqual(result["reason"], "too_short")
+        self.assertEqual(result["items"], [])
+        self.assertIn("connection refused", result["reason"])
 
-    def test_each_module_cannot_read_the_others_scope(self):
-        self.assertTrue(self.link("finance").remember(FINANCE_FACT)["ok"])
-        self.assertTrue(self.link("medical").remember(MEDICAL_FACT)["ok"])
-
-        finance_found = self.link("finance").search("利率")
-        self.assertEqual(len(finance_found["items"]), 1)
-        self.assertEqual(finance_found["items"][0]["scope_id"], "finance")
-
-        medical_found = self.link("medical").search("利率")
-        self.assertEqual(medical_found["items"], [])
-
-    def test_stats_and_counters(self):
-        self.link("finance").remember(FINANCE_FACT)
-        payload = self.link("finance").stats()
-        self.assertTrue(payload["ok"])
-        self.assertGreaterEqual(payload["stats"]["total"], 1)
-        self.assertGreaterEqual(shared_module().counters()["added"], 1)
-
-    def test_disabled_by_default(self):
-        os.environ.pop("AMO_KNOWLEDGE_MODULES", None)
-        os.environ.pop("AMO_KNOWLEDGE", None)
-        link = self.link("finance")
+    def test_disabled_flag_blocks_writes_and_reads(self):
+        os.environ["AMO_KNOWLEDGE_DISABLE"] = "1"
+        link = self.link()
         self.assertFalse(link.enabled())
-        result = link.remember(FINANCE_FACT)
-        self.assertFalse(result["ok"])
-        self.assertEqual(result["status"], "disabled")
-        self.assertFalse(os.path.exists(os.path.join(
-            self.root, "plugin_data", "Astrbot_Amo_knowledge")))
-
-    def test_broken_database_never_raises(self):
-        link = self.link("finance")
-        with mock.patch.object(KnowledgeManager, "init", return_value=None):
-            first = link.remember(FINANCE_FACT)
-        self.assertFalse(first["ok"])
-        self.assertEqual(first["status"], "unavailable")
-        # 已经判定不可用之后，后续调用也只返回失败，不会抛
-        self.assertFalse(link.remember(FINANCE_FACT)["ok"])
+        self.assertEqual(link.remember("一条足够长的模块记忆内容。")["status"], "disabled")
+        self.assertFalse(link.search("查询").get("ok"))
 
 
 if __name__ == "__main__":
