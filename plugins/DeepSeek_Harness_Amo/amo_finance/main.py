@@ -2745,7 +2745,8 @@ class AmoFinancePlugin(Star):
     #: 只接受 POST 的写接口（读接口不套守卫，避免给面板轮询加开销）
     WRITE_PATHS = frozenset({
         "/bank", "/salary", "/borrow", "/assets", "/charge", "/income",
-        "/food/propose", "/food/buy", "/trade",\n        "/memory/search", "/memory/remember",
+        "/food/propose", "/food/buy", "/trade",
+        "/memory/search", "/memory/remember",
     })
 
     @staticmethod
