@@ -158,6 +158,58 @@ class LinkCase(unittest.TestCase):
         self.assertEqual(kwargs["payload"]["scope_type"], "PRIVATE")
         self.assertEqual(kwargs["payload"]["limit"], 4)
 
+    def test_legacy_server_fallback_is_owner_and_domain_scoped(self):
+        legacy_response = {
+            "request_id": "legacy-req",
+            "count": 1,
+            "items": [{
+                "title": "我的财务偏好",
+                "body": "重要决策前先核对现金流和风险。",
+                "verification": "OBSERVED",
+                "valid_to": None,
+                "source_ref": "source-legacy-1",
+            }],
+        }
+
+        def fake_http(method, url, *, token, payload=None, timeout=5.0):
+            if url.endswith("/v1/memory/retrieve"):
+                raise self.shared._ApiError(404, {"detail": "not_found"})
+            self.assertTrue(url.endswith("/v1/context/retrieve"))
+            self.assertEqual(payload["entity_ids"], ["11111111-1111-4111-8111-111111111111"])
+            self.assertEqual(payload["scope_type"], "PRIVATE")
+            self.assertEqual(payload["domains"], ["module.finance"])
+            return legacy_response
+
+        with mock.patch.object(self.shared, "_http_json", side_effect=fake_http):
+            result = self.link().search("我的财务偏好")
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["count"], 1)
+        self.assertIn("现金流和风险", result["text"])
+        self.assertEqual(result["items"][0]["lifecycle_state"], "ACTIVE")
+        self.assertEqual(result["request_id"], "legacy-req")
+
+    def test_legacy_server_fallback_abstains_on_all_disputed_items(self):
+        legacy_response = {
+            "items": [{
+                "title": "争议记忆",
+                "body": "这条内容存在争议。",
+                "verification": "DISPUTED",
+                "valid_to": None,
+            }],
+        }
+
+        def fake_http(method, url, *, token, payload=None, timeout=5.0):
+            if url.endswith("/v1/memory/retrieve"):
+                raise self.shared._ApiError(404, {"detail": "not_found"})
+            return legacy_response
+
+        with mock.patch.object(self.shared, "_http_json", side_effect=fake_http):
+            result = self.link().search("这条记忆")
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["items"], [])
+        self.assertEqual(result["text"], "")
+        self.assertTrue(result["abstain"]["abstain"])
+
     def test_abstain_response_never_exposes_candidate_items(self):
         response = {
             "request_id": "req-abstain",
