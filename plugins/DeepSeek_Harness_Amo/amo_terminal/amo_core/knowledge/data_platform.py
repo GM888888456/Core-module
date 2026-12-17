@@ -20,7 +20,7 @@ from uuid import UUID
 
 # Fixed locations inside the AstrBot container (host /data/astrbot is mounted here).
 _AMO_SDK_PATH = "/AstrBot/data/amo_sdk"
-_AMO_ENV_FILE = "/AstrBot/data/amo_data.env"
+_AMO_ENV_FILE = os.environ.get("AMO_DATA_ENV_FILE", "/AstrBot/data/amo_data.env")
 
 
 def _load_env_file() -> None:
