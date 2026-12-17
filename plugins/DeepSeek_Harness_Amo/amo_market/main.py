@@ -130,6 +130,7 @@ class AmoMarketPlugin(Star):
             "ok": True,
             "available": bool(link.available()),
             "module": "market",
+            "configuration": link.configuration_status(),
             "stats": link.stats(),
         }
 
