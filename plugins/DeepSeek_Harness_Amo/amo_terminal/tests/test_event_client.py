@@ -140,7 +140,7 @@ class TestEventClientCredentials(unittest.TestCase):
         with tempfile.NamedTemporaryFile(
             "w", suffix=".env", delete=False, encoding="utf-8"
         ) as fh:
-            fh.write("AMO_DATA_API_TOKEN_TERMINAL=from-env-file\\n")
+            fh.write("AMO_DATA_API_TOKEN_TERMINAL=from-env-file\n")
             tmp_path = fh.name
         try:
             os.environ["AMO_DATA_API_URL"] = "https://api.example.test"
