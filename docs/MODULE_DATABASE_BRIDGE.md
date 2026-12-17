@@ -28,6 +28,20 @@ A module-specific owner override is supported, for example
 `AMO_DATA_OWNER_ENTITY_ID_FINANCE`. Prefer one canonical owner UUID shared by
 all five modules unless the data model intentionally uses separate owners.
 
+Terminal's primary conversation gateway prefers
+`AMO_DATA_API_TOKEN_TERMINAL` and `AMO_DATA_OWNER_ENTITY_ID_TERMINAL`, then
+falls back to the legacy generic `AMO_DATA_API_TOKEN` and
+`AMO_DATA_OWNER_ENTITY_ID`. Both the Terminal gateway and the five-plugin
+client load missing `AMO_DATA_*` values from
+`/AstrBot/data/amo_data.env` (override with `AMO_DATA_ENV_FILE`) without
+overwriting variables already supplied by the process environment. Keep this
+file readable only by the AstrBot service account (mode 600).
+
+Terminal group memory additionally needs `AMO_DATA_GROUP_ENTITY_MAP`, a JSON
+object mapping chat group IDs to registered group entity UUIDs. Private shared
+memory writes are deliberately gated by `AMO_DATA_RELATIONSHIP_UID`; the
+sender UID must match this configured relationship identity.
+
 The generic `AMO_DATA_API_TOKEN` is ignored by default. It is accepted only
 when `AMO_DATA_ALLOW_SHARED_TOKEN=1` is explicitly set. Production should use
 five distinct credentials.
@@ -41,7 +55,15 @@ relationship, provision a principal and token with:
 - `data:read:private`
 - `data:read:domain:module.M`
 - `data:write:memory`
+- `data:write:private`
 - `data:write:domain:module.M`
+
+Terminal's conversation gateway also needs explicit shared-memory scopes:
+`data:read:relationship`, `data:write:relationship`,
+`data:write:group`, and domain read/write grants for the actual
+`life_history.*` domains it uses. Grant `data:read:private` as needed for
+owner-private memories. Do not replace these with `data:read:all` or
+`data:write:all`.
 
 The token may receive additional `data:read:domain:...` scopes for shared
 library domains it is allowed to read, such as `life_history`, `project`,
@@ -51,6 +73,18 @@ library domains it is allowed to read, such as `life_history`, `project`,
 
 The `owner_entity_id` must already exist in the data platform's `entities`
 table. It is not inferred from the plugin name or caller-supplied chat text.
+
+## SDK installation
+
+From the Terminal plugin directory, install the official SDK into the path
+used by the gateway:
+
+```bash
+pip install --target /AstrBot/data/amo_sdk -r requirements-amo-data.txt
+```
+
+The requirement points to the `sdk/python` package in Module-database. The
+runtime needs Python 3.11 or newer for the currently published SDK package.
 
 ## Runtime API flow
 
