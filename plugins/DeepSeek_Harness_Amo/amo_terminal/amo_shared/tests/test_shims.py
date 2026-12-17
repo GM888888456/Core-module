@@ -478,9 +478,9 @@ class KnowledgeLinkTest(unittest.TestCase):
             def __init__(self, enabled):
                 self.config = {"enable_knowledge_module": enabled}
 
-        self.assertFalse(module._SHARED._enabled(Plugin(False)))
-        self.assertTrue(module._SHARED._enabled(Plugin(True)))
-        self.assertTrue(module._SHARED._enabled(object()))
+        self.assertFalse(module.get_link(Plugin(False), module="finance").enabled())
+        self.assertTrue(module.get_link(Plugin(True), module="finance").enabled())
+        self.assertTrue(module.get_link(object(), module="finance").enabled())
 
     def test_module_token_and_owner_are_isolated(self):
         module = self._module("amo_medical")
