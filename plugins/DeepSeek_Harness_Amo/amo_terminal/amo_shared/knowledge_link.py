@@ -217,6 +217,26 @@ class KnowledgeLink:
     def enabled(self) -> bool:
         return _enabled(self.plugin)
 
+    def configuration_status(self) -> dict:
+        """Expose safe, non-secret diagnostics for module API status endpoints."""
+        base_url, token, owner_id, timeout = self._config()
+        missing = []
+        if not base_url:
+            missing.append("AMO_DATA_API_URL")
+        if not token:
+            missing.append(_module_env(self.module, "API_TOKEN"))
+        if not owner_id:
+            missing.append(_module_env(self.module, "OWNER_ENTITY_ID"))
+        return {
+            "module": self.module,
+            "enabled": bool(self.enabled()),
+            "api_url_configured": bool(base_url),
+            "module_token_configured": bool(token),
+            "owner_entity_configured": bool(owner_id),
+            "timeout_seconds": timeout,
+            "missing": missing,
+        }
+
     def available(self) -> bool:
         if not self.enabled():
             return False
