@@ -158,6 +158,22 @@ class LinkCase(unittest.TestCase):
         self.assertEqual(kwargs["payload"]["scope_type"], "PRIVATE")
         self.assertEqual(kwargs["payload"]["limit"], 4)
 
+    def test_abstain_response_never_exposes_candidate_items(self):
+        response = {
+            "request_id": "req-abstain",
+            "evidence": {
+                "count": 1,
+                "items": [{"title": "争议项", "body": "不能作为事实使用。"}],
+                "abstain": {"abstain": True, "reason": "all_evidence_disputed"},
+            },
+        }
+        with mock.patch.object(self.shared, "_http_json", return_value=response):
+            result = self.link().search("这件事到底如何")
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["items"], [])
+        self.assertEqual(result["text"], "")
+        self.assertTrue(result["abstain"]["abstain"])
+
     def test_module_token_is_required_by_default(self):
         os.environ.pop("AMO_DATA_API_TOKEN_FINANCE", None)
         os.environ["AMO_DATA_API_TOKEN"] = "shared-token"
