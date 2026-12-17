@@ -73,3 +73,11 @@ PYTHONPATH=src python3 -m pytest tests/ -q
 `plugins/DeepSeek_Harness_Amo/` —— 智慧幻方五合一统一模块现网全量代码
 （终端/关系/公司/医疗/银行 + 微信风面板 views/），路由契约见
 `docs/API_unified_module.md`。`src/nucleus/` 库形态保持不变。
+
+## 外置认知记忆平台
+
+长期记忆由独立仓库 [Module-database](https://github.com/GM888888456/Module-database)
+提供，Terminal 负责唯一的对话记忆注入与上下文组装；Finance / Relationship /
+Medical / Market 通过受限的模块 API 凭据按需读取各自授权域，避免五个模块
+重复注入整份记忆。接入、权限和环境变量说明见
+[`docs/MODULE_DATABASE_BRIDGE.md`](docs/MODULE_DATABASE_BRIDGE.md)。
