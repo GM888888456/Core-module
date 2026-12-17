@@ -27,6 +27,14 @@ jobs:
       - name: Import smoke test (src layout)
         run: PYTHONPATH=src python -c "import nucleus; from nucleus import domains, terminal; print('import ok:', sorted(domains.DOMAIN_REGISTRY))"
 
+      - name: Compile all five plugin Python modules
+        run: |
+          python -m compileall -q plugins/DeepSeek_Harness_Amo/amo_terminal
+          python -m compileall -q plugins/DeepSeek_Harness_Amo/amo_finance
+          python -m compileall -q plugins/DeepSeek_Harness_Amo/amo_medical
+          python -m compileall -q plugins/DeepSeek_Harness_Amo/amo_market
+          python -m compileall -q plugins/DeepSeek_Harness_Amo/amo_relationship
+
       - name: Check dashboard JavaScript syntax
         run: |
           find plugins/DeepSeek_Harness_Amo -path '*/views/dashboard/*.js' -print0 |
