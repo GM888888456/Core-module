@@ -231,11 +231,18 @@ class MemoryOpsMixin:
                 "limit": max(1, min(12, to_int(limit, 6))),
             }
             if scope == "group":
-                # 新路由以 owner_entity_id 作群锚点（须为 UUID）；解析失败按无证据处理。
+                # 群聊以已注册的群实体 UUID 作锚点；解析失败按无证据处理。
                 try:
                     payload["owner_entity_id"] = gateway._resolve_group_entity_id(group_id)
                 except Exception:
                     return []
+            else:
+                # PRIVATE 必须锚定唯一 owner；不能把空 owner 交给服务端做全域召回。
+                owner_entity_id = str(getattr(gateway, "owner_entity_id", "") or "").strip()
+                if not owner_entity_id:
+                    logger.warning("[amo] 私有记忆召回跳过：AMO_DATA_OWNER_ENTITY_ID 未配置")
+                    return []
+                payload["owner_entity_id"] = owner_entity_id
             try:
                 async with gateway._client() as client:
                     result = await asyncio.wait_for(
