@@ -449,6 +449,66 @@ class LinkTest(unittest.TestCase):
             self.assertIn(name, module.__all__)
 
 
+class KnowledgeLinkTest(unittest.TestCase):
+    """五个插件的知识库 shim 必须共享同一客户端，并尊重模块开关/独立凭据。"""
+
+    KNOWLEDGE_ENTRIES = (
+        (TERMINAL, ""),
+        ("amo_finance", ""),
+        ("amo_market", ""),
+        ("amo_medical", ""),
+        ("amo_relationship", ""),
+    )
+
+    def _module(self, plugin, sub=""):
+        return load(entry_path(plugin, sub, "knowledge_link.py"))
+
+    def test_all_modules_share_one_implementation(self):
+        modules = [self._module(plugin, sub) for plugin, sub in self.KNOWLEDGE_ENTRIES]
+        for module in modules:
+            self.assertEqual(module.SHIM_SOURCE, "shared")
+        for module in modules[1:]:
+            self.assertIs(module.KnowledgeLink, modules[0].KnowledgeLink)
+            self.assertIs(module.get_link, modules[0].get_link)
+
+    def test_enable_flag_is_respected_for_dict_config(self):
+        module = self._module("amo_finance")
+
+        class Plugin:
+            def __init__(self, enabled):
+                self.config = {"enable_knowledge_module": enabled}
+
+        self.assertFalse(module._SHARED._enabled(Plugin(False)))
+        self.assertTrue(module._SHARED._enabled(Plugin(True)))
+        self.assertTrue(module._SHARED._enabled(object()))
+
+    def test_module_token_and_owner_are_isolated(self):
+        module = self._module("amo_medical")
+        keys = (
+            "AMO_DATA_API_URL", "AMO_DATA_API_TOKEN_MEDICAL",
+            "AMO_DATA_API_TOKEN", "AMO_DATA_OWNER_ENTITY_ID_MEDICAL",
+            "AMO_DATA_OWNER_ENTITY_ID",
+        )
+        previous = {key: os.environ.get(key) for key in keys}
+        try:
+            os.environ["AMO_DATA_API_URL"] = "https://data.example.test"
+            os.environ["AMO_DATA_API_TOKEN_MEDICAL"] = "medical-token"
+            os.environ["AMO_DATA_API_TOKEN"] = "shared-token"
+            os.environ["AMO_DATA_OWNER_ENTITY_ID_MEDICAL"] = "medical-owner"
+            os.environ["AMO_DATA_OWNER_ENTITY_ID"] = "shared-owner"
+            link = module.get_link(None, module="medical")
+            base, token, owner, _timeout = link._config()
+            self.assertEqual(base, "https://data.example.test")
+            self.assertEqual(token, "medical-token")
+            self.assertEqual(owner, "medical-owner")
+        finally:
+            for key, value in previous.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
+
 class LinkFallbackTest(unittest.TestCase):
     def test_missing_terminal_falls_back(self):
         root = tempfile.mkdtemp(prefix="amo-link-fb-")
