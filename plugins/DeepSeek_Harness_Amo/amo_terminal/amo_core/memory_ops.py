@@ -395,10 +395,17 @@ class MemoryOpsMixin:
                     except Exception:
                         created_at = 0
                 source_uri = str(row.get("source_uri") or "")
+                lifecycle_state = str(row.get("lifecycle_state") or "ACTIVE").upper()
+                lifecycle_prefix = {
+                    "STALE": "【历史记忆：有效期已过】",
+                    "QUARANTINED": "【待核实/存在争议：不得当作确定事实】",
+                    "SEALED": "【已封存：不得当作当前事实】",
+                }.get(lifecycle_state, "")
                 # 注入体量控制：平台证据正文可达 700 字，520 token 配额只塞得下
                 # 1 条；截到 150 字（完整证据仍在 source_uri 溯源链里），让预算层
                 # 能装下 2-3 条完整记忆。
                 content = body if len(body) <= 150 else body[:150].rstrip() + "…"
+                content = lifecycle_prefix + content
                 items.append({
                     "content": content[:700],
                     "title": str(row.get("title") or "")[:120],
@@ -409,6 +416,7 @@ class MemoryOpsMixin:
                     "status": "active",
                     "verification": verification,
                     "epistemic_status": epistemic,
+                    "lifecycle_state": lifecycle_state,
                     "source_ref": source_uri,
                     "source_uri": source_uri,
                     "corroboration": corroboration,
