@@ -81,3 +81,19 @@ PYTHONPATH=src python3 -m pytest tests/ -q
 Medical / Market 通过受限的模块 API 凭据按需读取各自授权域，避免五个模块
 重复注入整份记忆。接入、权限和环境变量说明见
 [`docs/MODULE_DATABASE_BRIDGE.md`](docs/MODULE_DATABASE_BRIDGE.md)。
+
+
+## External Module-database memory integration
+
+Finance, Medical, Market and Relationship each expose a module-scoped memory adapter backed by the shared `amo_terminal/amo_shared/knowledge_link.py` implementation. The adapters provide `memory_search()`, `memory_remember()`, `memory_status()` and the corresponding `/memory/search`, `/memory/remember`, `/memory/status` web APIs.
+
+Runtime secrets belong in `/AstrBot/data/amo_data.env` (mode 0600), never in Git:
+- `AMO_DATA_API_URL`
+- `AMO_DATA_API_TOKEN_FINANCE` / `AMO_DATA_OWNER_ENTITY_ID_FINANCE`
+- `AMO_DATA_API_TOKEN_MEDICAL` / `AMO_DATA_OWNER_ENTITY_ID_MEDICAL`
+- `AMO_DATA_API_TOKEN_MARKET` / `AMO_DATA_OWNER_ENTITY_ID_MARKET`
+- `AMO_DATA_API_TOKEN_RELATIONSHIP` / `AMO_DATA_OWNER_ENTITY_ID_RELATIONSHIP`
+
+Each token must have its own least-privilege `data:read`, `data:read:private`, `data:read:domain:module.<name>`, `data:write:memory` and `data:write:domain:module.<name>` scopes. The database remains the source of truth; Terminal is the only automatic conversational injection point. Domain modules query only when their concrete workflow requires it.
+
+The four domain modules' `/memory/status` responses include safe, non-secret configuration diagnostics so missing URL/token/owner settings can be identified without exposing credentials. See `plugins/DeepSeek_Harness_Amo/amo_terminal/amo_data.env.example` and the Module-database `docs/PLUGIN_INTEGRATION.md` for the complete deployment contract.
