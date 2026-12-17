@@ -22,11 +22,11 @@ import time
 
 PLUGINS_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TARGETS = (
-    "DeepSeek_Harness_Amo_Terminal",
-    "DeepSeek_Harness_Amo_Finance",
-    "DeepSeek_Harness_Amo_Medical",
-    "DeepSeek_Harness_Amo_Market",
-    "DeepSeek_Harness_Amo_Image",
+    "amo_terminal",
+    "amo_finance",
+    "amo_medical",
+    "amo_market",
+    "amo_relationship",
 )
 FILE_NAME = "knowledge_link.py"
 
