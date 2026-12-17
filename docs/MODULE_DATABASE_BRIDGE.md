@@ -104,6 +104,16 @@ memory was saved or retrieved.
 `POST /v1/context/retrieve` is a separate conversation-context engine. It is
 not the canonical long-term memory endpoint used by this bridge.
 
+## Single context-injection rule
+
+Terminal is the only component that automatically assembles long-term memory
+into the conversational prompt. Finance, Medical, Market and Relationship are
+domain/tool modules: their shared `knowledge_link` shim provides scoped
+`search()` and `remember()` operations for workflows that explicitly need
+domain-local recall or persistence. They must not independently inject the
+entire library into the same conversation; that would duplicate evidence,
+consume context budget and weaken source attribution.
+
 ## Installation layout
 
 The five plugin directories must remain siblings under
