@@ -78,6 +78,29 @@ library domains it is allowed to read, such as `life_history`, `project`,
 The `owner_entity_id` must already exist in the data platform's `entities`
 table. It is not inferred from the plugin name or caller-supplied chat text.
 
+## Production compatibility gate
+
+The latest canonical deployment record in Module-database's workplan is
+production commit `701c707`, migration **053**, verified on 2026-12-06. That
+deployed source has the legacy `POST /v1/context/retrieve` route but does not
+contain the new `memory_routes.py` / `POST /v1/memory/retrieve` engine from
+current mainline. The clients therefore use an owner-anchored, domain-scoped
+legacy fallback when the new route returns 404. This restores compatibility
+with the recorded 053 deployment, but it is not equivalent to the current
+hybrid evidence engine.
+
+Full current behavior requires deploying the current Module-database mainline
+(schema migration **066**) after a verified backup, applying migrations and
+runtime grants, and checking `/health/ready` plus the OpenAPI route list.
+Do not assume production has advanced beyond 053 without checking its live
+migration ledger. The fallback still requires the old route, valid owner UUID,
+domain scopes and visibility scopes.
+
+For older context-route deployments, optional
+`AMO_DATA_READ_DOMAINS_<MODULE>` values (comma-separated or JSON array) narrow
+the requested domains; the default is only `module.<module>`. The server
+continues to enforce token domain scopes.
+
 ## SDK installation
 
 From the Terminal plugin directory, install the official SDK into the path
