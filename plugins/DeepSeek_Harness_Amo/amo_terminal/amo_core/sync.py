@@ -354,8 +354,12 @@ class SyncMixin:
                 "version": PLUGIN_VERSION,
             },
             "data_plugin": {
-                "name": "Astr_Amo_data",
-                "connected": self._data_connected(),
+                "name": "Module-database",
+                "connected": bool(self._data_platform_configured() or self._data_connected()),
+                "external_configured": bool(self._data_platform_configured()),
+                "legacy_plugin_name": "Astr_Amo_data",
+                "legacy_plugin_connected": self._data_connected(),
+                "legacy_synced": bool(self._data_synced),
                 "synced": bool(self._data_synced),
             },
         }
