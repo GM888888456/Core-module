@@ -3,13 +3,64 @@
 
 from __future__ import annotations
 
+import ast
 import asyncio
+import hashlib
+import logging
 import os
+import re
 from contextlib import asynccontextmanager
-from types import SimpleNamespace
+from datetime import datetime
+from pathlib import Path
 
 from amo_core.knowledge import data_platform
-from amo_core.memory_ops import MemoryOpsMixin
+
+
+def _load_memory_ops_methods():
+    source_path = Path(__file__).resolve().parents[1] / "amo_core" / "memory_ops.py"
+    tree = ast.parse(source_path.read_text(encoding="utf-8"))
+    original = next(
+        node for node in tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "MemoryOpsMixin"
+    )
+    wanted = {
+        "_data_platform_write_memory",
+        "_data_platform_autonomous_recall",
+    }
+    methods = [
+        node for node in original.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.name in wanted
+    ]
+    class_node = ast.ClassDef(
+        name="MemoryOpsMixin",
+        bases=[],
+        keywords=[],
+        body=methods,
+        decorator_list=[],
+    )
+    module = ast.fix_missing_locations(ast.Module(body=[class_node], type_ignores=[]))
+
+    def _to_int(value, default=0):
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return default
+
+    namespace = {
+        "__name__": "amo_core.memory_ops_test",
+        "__package__": "amo_core",
+        "asyncio": asyncio,
+        "hashlib": hashlib,
+        "logger": logging.getLogger("amo-memory-test"),
+        "to_int": _to_int,
+        "_AGENT4_LEGACY_FALLBACK": object(),
+    }
+    exec(compile(module, str(source_path), "exec"), namespace)
+    return namespace["MemoryOpsMixin"]
+
+
+MemoryOpsMixin = _load_memory_ops_methods()
 
 
 def test_env_file_fills_missing_credentials_even_when_url_is_already_set(tmp_path, monkeypatch):
