@@ -115,7 +115,7 @@ class AmoDataGateway:
             from amo_data_client import AmoDataClient
         except ImportError as exc:
             raise RuntimeError(
-                "Amo data SDK is not installed; install requirements-amo-data.txt"
+                "Amo data SDK is not installed; run pip install --target /AstrBot/data/amo_sdk -r requirements-amo-data.txt from the Terminal plugin directory"
             ) from exc
         return AmoDataClient(self.base_url, self.token, timeout=self.timeout)
 
