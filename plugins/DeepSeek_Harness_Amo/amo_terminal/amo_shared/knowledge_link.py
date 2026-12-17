@@ -307,6 +307,18 @@ class KnowledgeLink:
                 },
             )
             evidence = (result or {}).get("evidence") or {}
+            abstain = evidence.get("abstain") or {}
+            _STATE["counters"]["read"] += 1
+            if abstain.get("abstain"):
+                return {
+                    "ok": True,
+                    "items": [],
+                    "text": "",
+                    "chars": 0,
+                    "count": 0,
+                    "abstain": abstain,
+                    "request_id": result.get("request_id"),
+                }
             items = evidence.get("items") or []
             rendered = []
             for item in items:
@@ -326,7 +338,6 @@ class KnowledgeLink:
             text = "\n".join(rendered)
             if budget_chars > 0:
                 text = text[:budget_chars]
-            _STATE["counters"]["read"] += 1
             return {
                 "ok": True,
                 "items": items,
