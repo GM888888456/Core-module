@@ -3,7 +3,7 @@
 
 跑法（插件根目录不再写死）：
 
-    cd …/DeepSeek_Harness_Amo_Terminal/amo_shared
+    cd …/amo_terminal/amo_shared
     python3 -m pytest tests/test_shims.py
     AMO_PLUGINS=/data/astrbot/plugins python3 -m pytest tests/test_shims.py
 
@@ -34,7 +34,7 @@ import sys
 import tempfile
 import unittest
 
-TERMINAL = "DeepSeek_Harness_Amo_Terminal"
+TERMINAL = "amo_terminal"
 LEGACY_ROOT = "/data/astrbot/plugins"
 _LOADED = 0
 
@@ -58,10 +58,10 @@ PLUGINS = _plugins_root()
 
 ALL_PLUGINS = (
     TERMINAL,
-    "DeepSeek_Harness_Amo_Finance",
-    "DeepSeek_Harness_Amo_Image",
-    "DeepSeek_Harness_Amo_Market",
-    "DeepSeek_Harness_Amo_Medical",
+    "amo_finance",
+    "amo_market",
+    "amo_medical",
+    "amo_relationship",
 )
 
 #: (插件目录, 子目录) —— 每个入口的真实落点。子目录为空串表示插件根目录。
@@ -69,22 +69,22 @@ ALL_PLUGINS = (
 #: 恢复它们等于把死文件放回仓库，所以这里按真实状态声明。
 CHAIN_ENTRIES = (
     (TERMINAL, ""),
-    ("DeepSeek_Harness_Amo_Finance", ""),
-    ("DeepSeek_Harness_Amo_Market", ""),
-    ("DeepSeek_Harness_Amo_Medical", ""),
+    ("amo_finance", ""),
+    ("amo_market", ""),
+    ("amo_medical", ""),
     (TERMINAL, "mem"),
 )
 LINK_ENTRIES = (
-    ("DeepSeek_Harness_Amo_Finance", ""),
-    ("DeepSeek_Harness_Amo_Market", ""),
-    ("DeepSeek_Harness_Amo_Medical", ""),
+    ("amo_finance", ""),
+    ("amo_market", ""),
+    ("amo_medical", ""),
     (TERMINAL, "mem"),
 )
 CONFIG_GUARD_ENTRIES = tuple((plugin, "") for plugin in ALL_PLUGINS) + ((TERMINAL, "mem"),)
 CONFIG_WATCH_ENTRIES = (
-    ("DeepSeek_Harness_Amo_Finance", ""),
-    ("DeepSeek_Harness_Amo_Market", ""),
-    ("DeepSeek_Harness_Amo_Medical", ""),
+    ("amo_finance", ""),
+    ("amo_market", ""),
+    ("amo_medical", ""),
     (TERMINAL, "mem"),
 )
 
@@ -167,9 +167,9 @@ class EntryMatrixTest(unittest.TestCase):
 class SharedTest(unittest.TestCase):
     def setUp(self):
         self.terminal = load(os.path.join(PLUGINS, TERMINAL, "chain.py"))
-        self.finance = load(os.path.join(PLUGINS, "DeepSeek_Harness_Amo_Finance", "chain.py"))
-        self.market = load(os.path.join(PLUGINS, "DeepSeek_Harness_Amo_Market", "chain.py"))
-        self.medical = load(os.path.join(PLUGINS, "DeepSeek_Harness_Amo_Medical", "chain.py"))
+        self.finance = load(os.path.join(PLUGINS, "amo_finance", "chain.py"))
+        self.market = load(os.path.join(PLUGINS, "amo_market", "chain.py"))
+        self.medical = load(os.path.join(PLUGINS, "amo_medical", "chain.py"))
         self.mem = load(os.path.join(PLUGINS, TERMINAL, "mem", "mem_chain.py"))
         self.modules = (("terminal", self.terminal), ("finance", self.finance),
                         ("market", self.market), ("medical", self.medical),
@@ -221,7 +221,7 @@ class FallbackTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.root, True)
         os.makedirs(os.path.join(self.root, "DeepSeek_Harness_Amo_Image"))
         # 入口模板从还在用 chain 的插件里拷（Image 自己已经没有 chain.py）
-        shutil.copy2(os.path.join(PLUGINS, "DeepSeek_Harness_Amo_Finance", "chain.py"),
+        shutil.copy2(os.path.join(PLUGINS, "amo_finance", "chain.py"),
                      os.path.join(self.root, "DeepSeek_Harness_Amo_Image", "chain.py"))
 
     def _write_shared(self, body):
@@ -280,7 +280,7 @@ class ConfigWatchTest(unittest.TestCase):
             self.assertIs(module.reload_if_changed, modules[0].reload_if_changed)
 
     def test_reload_merges_new_values_once(self):
-        module = self._module("DeepSeek_Harness_Amo_Finance")
+        module = self._module("amo_finance")
         folder = tempfile.mkdtemp(prefix="amo-cfg-")
         self.addCleanup(shutil.rmtree, folder, True)
         path = os.path.join(folder, "x_config.json")
@@ -295,7 +295,7 @@ class ConfigWatchTest(unittest.TestCase):
         self.assertFalse(module.reload_if_changed(config))
 
     def test_missing_config_path_is_noop(self):
-        module = self._module("DeepSeek_Harness_Amo_Medical")
+        module = self._module("amo_medical")
         self.assertFalse(module.reload_if_changed({}))
         self.assertFalse(module.reload_if_changed(None))
 
@@ -306,7 +306,7 @@ class ConfigWatchFallbackTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, root, True)
         plugin = os.path.join(root, "DeepSeek_Harness_Amo_Image")
         os.makedirs(plugin)
-        shutil.copy2(os.path.join(PLUGINS, "DeepSeek_Harness_Amo_Finance", "config_watch.py"),
+        shutil.copy2(os.path.join(PLUGINS, "amo_finance", "config_watch.py"),
                      os.path.join(plugin, "config_watch.py"))
         module = load(os.path.join(plugin, "config_watch.py"))
         self.assertEqual(module.SHIM_SOURCE, "fallback")
@@ -344,18 +344,18 @@ class ConfigGuardTest(unittest.TestCase):
             self.assertIs(module.fallback_data_dir, modules[0].fallback_data_dir)
 
     def test_fallback_data_dir_matches_layout(self):
-        module = self._module("DeepSeek_Harness_Amo_Market")
+        module = self._module("amo_market")
         root = tempfile.mkdtemp(prefix="amo-guard-")
         self.addCleanup(shutil.rmtree, root, True)
         plugins_root = os.path.join(root, "plugins")
-        plugin_dir = os.path.join(plugins_root, "DeepSeek_Harness_Amo_Market")
+        plugin_dir = os.path.join(plugins_root, "amo_market")
         os.makedirs(plugin_dir)
-        expected = os.path.join(root, "plugin_data", "DeepSeek_Harness_Amo_Market")
-        self.assertEqual(module.fallback_data_dir(plugin_dir, "DeepSeek_Harness_Amo_Market"),
+        expected = os.path.join(root, "plugin_data", "amo_market")
+        self.assertEqual(module.fallback_data_dir(plugin_dir, "amo_market"),
                          expected)
 
     def test_heal_restores_from_snapshot(self):
-        module = self._module("DeepSeek_Harness_Amo_Finance")
+        module = self._module("amo_finance")
         root = tempfile.mkdtemp(prefix="amo-heal-")
         self.addCleanup(shutil.rmtree, root, True)
         plugin_dir = os.path.join(root, "plugins", "X")
@@ -380,7 +380,7 @@ class ConfigGuardTest(unittest.TestCase):
         self.assertEqual(second.saves, 1)
 
     def test_bare_dict_config_is_noop(self):
-        module = self._module("DeepSeek_Harness_Amo_Medical")
+        module = self._module("amo_medical")
         report = module.heal({"a": ""}, plugin_name="X", plugin_dir="/tmp", data_dir="/tmp")
         self.assertEqual(report["restored"], [])
         self.assertFalse(report["snapshot_written"])
@@ -390,9 +390,9 @@ class ConfigGuardFallbackTest(unittest.TestCase):
     def test_missing_terminal_falls_back(self):
         root = tempfile.mkdtemp(prefix="amo-guard-fb-")
         self.addCleanup(shutil.rmtree, root, True)
-        plugin = os.path.join(root, "DeepSeek_Harness_Amo_Finance")
+        plugin = os.path.join(root, "amo_finance")
         os.makedirs(plugin)
-        shutil.copy2(os.path.join(PLUGINS, "DeepSeek_Harness_Amo_Finance", "config_guard.py"),
+        shutil.copy2(os.path.join(PLUGINS, "amo_finance", "config_guard.py"),
                      os.path.join(plugin, "config_guard.py"))
         module = load(os.path.join(plugin, "config_guard.py"))
         self.assertEqual(module.SHIM_SOURCE, "fallback")
@@ -422,7 +422,7 @@ class LinkTest(unittest.TestCase):
             self.assertIs(module._find, modules[0]._find)
 
     def test_probe_without_context_reports_disconnected(self):
-        module = self._module("DeepSeek_Harness_Amo_Market")
+        module = self._module("amo_market")
 
         class Bare:
             pass
@@ -436,14 +436,14 @@ class LinkTest(unittest.TestCase):
         self.assertIn("终端", module.summary(payload))
 
     def test_helpers_degrade_quietly(self):
-        module = self._module("DeepSeek_Harness_Amo_Medical")
+        module = self._module("amo_medical")
         self.assertIsNone(module._find(None, ("x",), ("y",)))
         self.assertEqual(module.version_of(None), "")
         self.assertEqual(module.bot_id_of(None, None), module.DEFAULT_BOT_ID)
 
     def test_market_import_style_still_works(self):
         """Market 是 `from .link import _find, TERMINAL_NAMES, TERMINAL_MARKERS`。"""
-        module = self._module("DeepSeek_Harness_Amo_Market")
+        module = self._module("amo_market")
         for name in ("_find", "TERMINAL_NAMES", "TERMINAL_MARKERS", "probe", "summary"):
             self.assertTrue(hasattr(module, name), name)
             self.assertIn(name, module.__all__)
@@ -455,7 +455,7 @@ class LinkFallbackTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, root, True)
         plugin = os.path.join(root, "DeepSeek_Harness_Amo_Image")
         os.makedirs(plugin)
-        shutil.copy2(os.path.join(PLUGINS, "DeepSeek_Harness_Amo_Market", "link.py"),
+        shutil.copy2(os.path.join(PLUGINS, "amo_market", "link.py"),
                      os.path.join(plugin, "link.py"))
         module = load(os.path.join(plugin, "link.py"))
         self.assertEqual(module.SHIM_SOURCE, "fallback")
