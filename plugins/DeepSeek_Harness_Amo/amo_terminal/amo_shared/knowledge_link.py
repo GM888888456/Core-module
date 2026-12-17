@@ -88,6 +88,10 @@ def _http_json(
 def _enabled(plugin) -> bool:
     if str(os.environ.get("AMO_KNOWLEDGE_DISABLE") or "") == "1":
         return False
+    if str(os.environ.get("AMO_KNOWLEDGE_MODULES") or "") == "1":
+        return True
+    if str(os.environ.get("AMO_KNOWLEDGE") or "") == "1":
+        return True
     try:
         value = plugin.cfg_bool("enable_knowledge_module", True)
         return True if value is None else bool(value)
