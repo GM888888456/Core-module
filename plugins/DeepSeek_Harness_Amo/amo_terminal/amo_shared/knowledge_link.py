@@ -312,10 +312,17 @@ class KnowledgeLink:
             for item in items:
                 title = str(item.get("title") or "").strip()
                 body = str(item.get("body") or "").strip()
-                if title and body and title != body:
-                    rendered.append(title + "：" + body)
-                elif body or title:
-                    rendered.append(body or title)
+                lifecycle_state = str(item.get("lifecycle_state") or "ACTIVE").upper()
+                lifecycle_prefix = {
+                    "STALE": "【历史记忆：有效期已过】",
+                    "QUARANTINED": "【待核实/存在争议：不得当作确定事实】",
+                    "SEALED": "【已封存：不得当作当前事实】",
+                }.get(lifecycle_state, "")
+                rendered_body = lifecycle_prefix + body
+                if title and rendered_body and title != body:
+                    rendered.append(title + "：" + rendered_body)
+                elif rendered_body or title:
+                    rendered.append(rendered_body or title)
             text = "\n".join(rendered)
             if budget_chars > 0:
                 text = text[:budget_chars]
