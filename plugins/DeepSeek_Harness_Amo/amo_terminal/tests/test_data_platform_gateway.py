@@ -59,6 +59,7 @@ def _load_memory_ops_methods():
         "__package__": "amo_core",
         "asyncio": asyncio,
         "hashlib": hashlib,
+        "re": re,
         "logger": logging.getLogger("amo-memory-test"),
         "to_int": _to_int,
         "to_float": _to_float,
