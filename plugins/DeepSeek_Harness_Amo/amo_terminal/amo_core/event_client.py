@@ -23,8 +23,9 @@
 * ``AMO_DATA_API_URLS``：候选地址清单（逗号分隔，按序尝试；覆盖内建缺省）；
   两者都未设置时缺省依次尝试 ``host.docker.internal:8090`` /
   ``127.0.0.1:8090``（容器 bridge / 宿主机直跑的通用兜底，不含部署专用服务名）；
-* ``AMO_DATA_API_TOKEN``：带 ``data:write:memory`` scope 的 Bearer token
-  （平台 api_credentials 表签发）；未配置时请求会 401，fail-open 跳过；
+* ``AMO_DATA_API_TOKEN_TERMINAL``：终端模块独立 Bearer token（推荐）；
+* ``AMO_DATA_API_TOKEN``：旧版共享 token 兼容回退；两者均需带
+  ``data:write:memory`` scope；未配置时请求会 401，fail-open 跳过；
 * ``AMO_DATA_OWNER_ENTITY_ID``：事件归属实体 UUID（可留空，平台侧 owner 为 NULL）；
 * ``AMO_DATA_TIMEOUT``：单地址尝试超时秒数（缺省 2.5，fail-open 后台任务从短）。
 
@@ -63,8 +64,8 @@ _PENDING_TASKS: set[asyncio.Task] = set()
 
 def _load_env_file() -> None:
     """未设置时从固定 env 文件加载 AMO_DATA_* 白名单键（data_platform 同语义）。"""
-    if os.environ.get("AMO_DATA_API_URL"):
-        return
+    # 即使 API URL 已由进程环境提供，也必须继续加载 env 文件中的 token；
+    # 否则“URL 在容器环境、token 在 amo_data.env”的常见部署组合会无凭据请求。
     for path in _AMO_ENV_FILES:
         try:
             with open(path, "r", encoding="utf-8") as fh:
@@ -161,6 +162,16 @@ def build_turn_dedup_key(
     return "turn:%s:%s:%d" % (umo, digest, minute_bucket)
 
 
+def api_token() -> str:
+    """优先使用终端独立 token；保留旧共享 token 作为迁移期兼容。"""
+    _load_env_file()
+    return str(
+        os.environ.get("AMO_DATA_API_TOKEN_TERMINAL")
+        or os.environ.get("AMO_DATA_API_TOKEN")
+        or ""
+    ).strip()
+
+
 def candidate_urls() -> list[str]:
     """数据平台候选地址：AMO_DATA_API_URL 优先；AMO_DATA_API_URLS（逗号分隔）
     覆盖内建缺省；都未设置时按部署形态轮询通用兜底。"""
@@ -240,7 +251,7 @@ async def emit_event(
         category=category,
     )
     urls = list(base_urls) if base_urls is not None else candidate_urls()
-    bearer = token if token is not None else str(os.environ.get("AMO_DATA_API_TOKEN") or "").strip()
+    bearer = token if token is not None else api_token()
     per_timeout = float(
         timeout
         if timeout is not None
