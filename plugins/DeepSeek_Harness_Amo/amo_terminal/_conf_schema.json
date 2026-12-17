@@ -198,7 +198,7 @@
     "type": "bool",
     "description": "允许五个模块把结论写进知识库（只写自己的模块作用域）",
     "default": true,
-    "hint": "终端/金融/医疗/市场/图片这类模块调用 add 时只能写 scope=module/<模块名>，不能写全局、不能读别人的作用域；幂等键 + 内容哈希双去重。关掉后模块的知识写入直接返回 disabled。"
+    "hint": "允许终端将可复用的模块知识写入外置 Module-database；每个模块使用独立 API token 和 module.<模块名> 域。关闭后不再写入。记忆读取由统一检索 API 执行。"
   },
   "familiar_msg_count": {
     "type": "int",
