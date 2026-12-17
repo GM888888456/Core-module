@@ -84,7 +84,7 @@ pip install --target /AstrBot/data/amo_sdk -r requirements-amo-data.txt
 ```
 
 The requirement points to the `sdk/python` package in Module-database. The
-runtime needs Python 3.11 or newer for the currently published SDK package.
+runtime supports Python 3.10 or newer.
 
 ## Runtime API flow
 
